@@ -10,7 +10,7 @@ echo  Account: Bybit Demo Trading (api-demo.bybit.com) - mock USDT only.
 echo  1st entry: 13%% of available margin, leverage 50x (adjustable 1-50x).
 echo  Take profit: margin +10%% first target (price +0.20%% at 50x) - split into 2 steps.
 echo    step 1 (+10%%): sell 50%% as reduce-only, move stop to break-even (+1.5%%).
-echo    step 2 (+20%%): sell the rest. Small size below the exchange minimum ->
+echo    step 2 (+20%%): sell the rest. Small size below the exchange minimum:
 echo    fall back to a full take profit at +10%%.
 echo  DCA 2nd/3rd/4th: margin -25%%/-40%%/-60%% with RSI14 / BB(20, 2.5s)
 echo                   force line -40%%/-60%%/-80%%, add 15%%/33%%/100%%
