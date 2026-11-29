@@ -13,43 +13,12 @@
     "max_bars": 96
   },
   "created_at": "2026-11-19T05:49:16+00:00",
-  "updated_at": "2026-11-29T17:00:15+00:00",
-  "scan_bar": 1795969800000,
-  "scan_count": 437,
+  "updated_at": "2026-11-29T19:00:20+00:00",
+  "scan_bar": 1795977000000,
+  "scan_count": 438,
   "initial_equity": 10000.0,
-  "equity": 9951.03,
-  "position": {
-    "side": "SHORT",
-    "entry": 59705.4565,
-    "stop": 60379.7477,
-    "target": 57008.2918,
-    "initial_stop": 60379.7477,
-    "qty": 0.14757764,
-    "risk_usd": 99.51,
-    "risk": 674.2912,
-    "atr": 224.76372912405128,
-    "signal_time": 1795847400000,
-    "entry_time": "2026-11-28T07:00:18+00:00",
-    "entry_bar_time": 1795849200000,
-    "last_bar_time": 1795969800000,
-    "bars": 68,
-    "ai": {
-      "decision": "PASS",
-      "loss_prob": 35.0,
-      "reason": "4H 및 30분봉 EMA 하락 추세에 순응하며 1R 이내(0.57 ATR) 매물대 외에 주요 장애물이 없어 4R 목표 달성 가능성이 높음.",
-      "confidence": 50,
-      "risk_flags": [
-        "ATR% 낮음(0.38%)로 인한 노이즈 주의"
-      ],
-      "cached": false,
-      "error": null,
-      "model": "gemini-3.5-flash-lite"
-    },
-    "reasons": [
-      "존 하단 59,862.8 돌파 뒤 첫 리테스트 저항",
-      "손절 60,391.7(ATR) · 목표 1.5R 대체"
-    ]
-  },
+  "equity": 9839.09,
+  "position": null,
   "closed": [
     {
       "side": "SHORT",
@@ -72,24 +41,46 @@
       "ai_reason": "4H 및 30분봉 EMA 하락 추세에 순응하는 숏 포지션이며, 1R 이내에 주요 장애물이 없어 4R 목표 달성 가능성이 양호합니다.",
       "symbol": "BTCUSDT",
       "lesson": "시간청산 -0.49R → data/memory.md"
+    },
+    {
+      "side": "SHORT",
+      "entry": 59705.4565,
+      "exit": 60391.8236,
+      "stop": 60379.7477,
+      "target": 57008.2918,
+      "qty": 0.14757764,
+      "risk_usd": 99.51,
+      "reason": "STOP",
+      "pnl": -111.94,
+      "equity": 9839.09,
+      "r": -1.125,
+      "bars": 71,
+      "signal_time": 1795847400000,
+      "entry_time": "2026-11-28T07:00:18+00:00",
+      "exit_time": "2026-11-29T19:00:20+00:00",
+      "exit_bar_time": 1795975200000,
+      "ai_decision": "PASS",
+      "ai_reason": "4H 및 30분봉 EMA 하락 추세에 순응하며 1R 이내(0.57 ATR) 매물대 외에 주요 장애물이 없어 4R 목표 달성 가능성이 높음.",
+      "symbol": "BTCUSDT",
+      "lesson": "손절 -1.12R → data/memory.md"
     }
   ],
   "stats": {
-    "trades": 1,
+    "trades": 2,
     "wins": 0,
-    "losses": 1,
+    "losses": 2,
     "win_rate_pct": 0.0,
-    "net_pnl": -48.97,
-    "net_pct": -0.49,
+    "net_pnl": -160.91,
+    "net_pct": -1.61,
     "profit_factor": 0.0,
-    "avg_r": -0.49,
-    "r_sum": -0.49,
-    "mdd_pct": 0.49,
-    "max_losing_streak": 1,
+    "avg_r": -0.807,
+    "r_sum": -1.61,
+    "mdd_pct": 1.61,
+    "max_losing_streak": 2,
     "targets": 0,
-    "stops": 0,
+    "stops": 1,
     "time_exits": 1,
-    "last_trade_at": "2026-11-26T05:00:07+00:00"
+    "last_trade_at": "2026-11-29T19:00:20+00:00"
   },
   "signals_seen": [
     "1795345200000|LONG",
@@ -105,9 +96,9 @@
     "tripped": false,
     "tripped_until": null,
     "manual_stop": false,
-    "realized_pnl": 0.0,
-    "trades_today": 0,
-    "loss_pct": 0.0,
+    "realized_pnl": -111.94,
+    "trades_today": 1,
+    "loss_pct": 1.12,
     "rules": {
       "daily_loss_pct": 3.0,
       "max_consecutive_losses": 3,
@@ -118,10 +109,12 @@
     }
   },
   "last_scan": {
-    "ts": "2026-11-29T17:00:15+00:00",
-    "bar": "2026-11-29T16:30:00+00:00",
-    "action": "HOLD",
-    "events": [],
-    "price": 60084.0
+    "ts": "2026-11-29T19:00:20+00:00",
+    "bar": "2026-11-29T18:30:00+00:00",
+    "action": "CLOSE",
+    "events": [
+      "청산 STOP -1.12R"
+    ],
+    "price": 60610.6
   }
 }
