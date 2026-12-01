@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-11-29T17:40:57+09:00",
+ "updatedAt": "2026-12-01T15:13:43+09:00",
  "source": "ForexFactory weekly calendar",
  "sourceUrl": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
  "timezone": "Asia/Seoul",
@@ -15,7 +15,7 @@
    "impactStars": 2,
    "title": "ISM 제조업 PMI",
    "titleEn": "ISM Manufacturing PMI",
-   "forecast": "55.2",
+   "forecast": "55.0",
    "previous": "55.5"
   },
   {
@@ -27,7 +27,7 @@
    "impactStars": 2,
    "title": "JOLTS 구인건수",
    "titleEn": "JOLTS Job Openings",
-   "forecast": "7.49M",
+   "forecast": "7.44M",
    "previous": "7.52M"
   },
   {
@@ -63,7 +63,7 @@
    "impactStars": 3,
    "title": "비농업 고용자수",
    "titleEn": "Non-Farm Employment Change",
-   "forecast": "92K",
+   "forecast": "94K",
    "previous": "165K"
   },
   {
@@ -87,7 +87,7 @@
    "impactStars": 2,
    "title": "미시간대 소비자심리지수 (예비)",
    "titleEn": "Prelim UoM Consumer Sentiment",
-   "forecast": "53.1",
+   "forecast": "53.4",
    "previous": "51.0"
   },
   {
