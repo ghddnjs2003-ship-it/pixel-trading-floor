@@ -1,31 +1,40 @@
 """데모 전용 리치식 1~4차 물타기(DCA) 실험 엔진 — 바이비트 Demo Trading(모의 USDT)에서만 돈다.
 
-무엇을 하나 (원본 규칙: RICHTrading/richtrading.github.io `b91184e` 커밋 `ctl/g/config.js`의 `dcaRules`·`followRules`)
-1) **1차 진입** — 5분 완성봉 문맥으로 방향을 정한다. 기본은 Gemini가 5분봉+4시간봉의 단기 추세/반전을 보고
-   `LONG`/`SHORT`/`HOLD`를 고르고, 키가 없거나 AI가 실패하면 기술적 필터(EMA20/50 배열 · 4시간 정렬 ·
-   RSI14 과매수/과매도 · BB20/2.5σ 이탈)가 대신 고른다. 레버리지 기본 **50배**(1~50 조정 가능),
-   1차 증거금은 가용 잔고의 **13%**.
-2) **익절 — 2단계 분할 + 본절 보호**(`--split-tp`, 기본 켜짐) — 평단 대비 **증거금 +10%**(가격 변동
-   10/레버리지 %)에 닿으면 보유의 **50%를 reduce-only 시장가로 부분 익절**하고, 남은 50%의 손절선을
-   **본절(평단 + 증거금 1.5% ≈ 수수료 여유)**로 즉시 올려 원금 손실을 막는다. **+20%**에서 남은 물량을
-   전량 익절한다. 50달러 소액에서 50% 수량·잔여 수량이 거래소 최소 주문 단위(qtyStep/minOrderQty/
-   minNotionalValue)에 못 미치면 분할을 건너뛰고 **+10%에서 전량 익절**로 안전하게 돌아간다(사유를 로그에 남김).
-   `--no-split-tp`면 원본처럼 +10% 전량 익절 하나만 쓴다. 1~4차 어느 때든 평단이 바뀌면 익절가도 새
-   평단에서 다시 계산한다(avgReset). 1~3차에는 (분할 전까지) 손절 주문을 걸지 않는다(원본과 같음).
-   분할이 켜져 있는 동안 거래소 TP는 **2차 목표(+20%)**에 걸리므로, 1차 부분 익절은 이 엔진이 한다.
-3) **물타기 2·3·4차** — `basis: margin`(선은 증거금 %). 차수마다 **그 순간 평단**에서 다시 잰다.
+무엇을 하나 (기본 진입 = B안 '타 AI 방식', 원본 리치식은 `--strategy rich`로 그대로 유지)
+1) **1차 진입 — 1시간봉 박스 + 5분봉 지표 + AI 양측 토론(B안)**
+   - 1시간봉 최근 `--box-lookback`(기본 24)봉의 고가·저가로 **박스 상·하단**을 잡고, 5분봉의
+     **RSI14 · 볼린저(20, 2.0σ) · EMA(20/50/200)**로 후보를 만든다.
+     · 박스 상단 부근 + RSI 과매수 → 숏 후보 / 박스 하단 부근 + RSI 과매도 → 롱 후보
+     · 박스 상단 **돌파** + EMA 정배열 → 롱 지속 / 하단 **이탈** + 역배열 → 숏 지속
+     · 볼린저 밴드 터치·이탈은 추세 방향에 따라 반전/지속 가점
+   - 후보가 있으면 Gemini에게 **BULL(강세) vs BEAR(약세) 양측 관점을 먼저 정리한 뒤 LONG/SHORT/HOLD
+     판정**을 요청한다. 키가 없거나 AI가 실패하면 같은 지표의 기술 점수(±2)가 대신 고른다.
+   - 레버리지 기본 **50배**(1~50 조정), 1차 증거금은 가용 잔고의 **13%**.
+   - `--strategy rich`는 기존 방식(5분봉+4시간봉 AI 판단, 기술 필터 EMA20/50·4시간 정렬·BB20/2.5σ)이다.
+2) **익절 — 기본은 증거금 +10% 전량 익절**(타 AI처럼 빠른 회전, 50배면 가격 +0.2%). `--split-tp`를 주면
+   기존 2단계 분할(평단 대비 **증거금 +10%**에서 보유 **50% reduce-only 익절** + 남은 물량 손절을
+   **본절 +1.5%**로 이동, **+20%**에서 나머지 전량)로 돌아간다. 분할 중 소액이라 최소 주문 단위
+   (qtyStep/minOrderQty/minNotionalValue)에 못 미치면 +10% 전량 익절로 폴백한다(사유를 로그에 남김).
+   1~4차 어느 때든 평단이 바뀌면 익절가도 새 평단에서 다시 계산한다(avgReset).
+3) **손실 상한(핵심 안전선)** — 그 판에 배정한 자본(계좌)의 `--max-loss-pct`(기본 **15%**)에 닿으면
+   **1~4차 어느 단계에서든 즉시 reduce-only 시장가 청산**한다. 상한 자리가 청산가보다 안쪽이면(보통 2차부터)
+   거래소에도 그 자리에 STOP을 걸어 프로그램이 꺼져도 지켜지게 한다(차수마다 새 평단으로 다시 계산).
+   1차는 증거금 13%뿐이라 상한이 청산가보다 멀어 STOP을 걸 수 없고, 그때는 **강제청산(계좌 -11~12%)이
+   이미 상한 안**이다. 기준은 `--max-loss-basis`(`capital`=그 판 자본, 기본 / `margin`=현재 증거금).
+   4차 올인 한 방(-79%)을 구조적으로 막는다.
+4) **물타기 2·3·4차** — `basis: margin`(선은 증거금 %). 차수마다 **그 순간 평단**에서 다시 잰다.
    - 2차: 증거금 **-25%** 도달 + 5분봉 **RSI(14)** 롱 `<35`/숏 `>65` → 가용 잔고의 **15%** 추가.
      조건이 없어도 증거금 **-40%**(강제선)에 도달하면 추가한다(원본 `dcaDecision`의 force).
    - 3차: 증거금 **-40%** + **볼린저(20, 2.5σ)** 이탈(롱 하단 아래/숏 상단 위) → 가용 잔고의 **33%** 추가.
      강제선 **-60%**.
    - 4차: 증거금 **-60%** + 볼린저 이탈 → 남은 가용 잔고의 **100%**(사용 가능의 95% 상한) 추가.
      강제선 **-80%**.
-4) **자동 손절** — 4차 진입 뒤에만, 평단→추정 청산가 거리의 **90%**(`--sl-dist-pct`) 지점에
-   reduce-only `STOP` 주문을 건다(추정 청산가면 원본은 80% — `--sl-est-dist-pct`). `--sl-mode pct`면
-   증거금 `--sl-pct`(기본 50%) 지점에 건다.
-5) **종목** — 기본 `ETHUSDT`(50달러 시드로도 4분할 최소 주문 가능), `SOLUSDT`·`BTCUSDT` 지원.
+5) **4차 자동 손절(원본 규칙)** — 4차 진입 뒤에는 평단→추정 청산가 거리의 **90%**(`--sl-dist-pct`)
+   지점에 reduce-only `STOP` 주문도 함께 건다(추정 청산가면 원본은 80% — `--sl-est-dist-pct`).
+   `--sl-mode pct`면 증거금 `--sl-pct`(기본 50%) 지점. 거래소 STOP은 이 자리와 손실 상한 중 **더 가까운 쪽**을 쓴다.
+6) **종목** — 기본 `ETHUSDT`(50달러 시드로도 4분할 최소 주문 가능), `SOLUSDT`·`BTCUSDT` 지원.
    최소 주문 수량·최소 명목가 미달이면 주문하지 않고 사유에 숫자를 남긴다.
-6) **루프** — 포지션이 **없을 때**는 30초마다 봉으로 물타기 선을 보고, 5분봉이 마감될 때만 1차 진입을
+7) **루프** — 포지션이 **없을 때**는 30초마다 봉으로 물타기 선을 보고, 5분봉이 마감될 때만 1차 진입을
    새로 판단한다(AI 호출도 그때 한 번 — 무료 한도 보호). 포지션이 **열려 있는 동안**은 **5초마다**
    바이비트 현재가(시세 티커만 조회)를 읽어 1차 분할 익절·본절 이탈·2차 익절·물타기 선 도달을 즉시
    확인한다. 조건(RSI·볼린저)은 마지막 5분봉 스캔이 남긴 결과를 쓰고, 강제선은 가격만으로 판단한다.
@@ -48,7 +57,9 @@
     python -m backend.demo_dca_experiment --once                  # 1회 점검(키 없으면 mock)
     python -m backend.demo_dca_experiment --once --mock           # 키가 있어도 드라이런
     python -m backend.demo_dca_experiment --loop                  # 포지션 없으면 30초 · 있으면 5초 감시
-    python -m backend.demo_dca_experiment --loop --no-split-tp    # 원본처럼 +10% 전량 익절만
+    python -m backend.demo_dca_experiment --loop --strategy rich  # 원본 리치식 진입
+    python -m backend.demo_dca_experiment --loop --max-loss-pct 15 --split-tp   # 15% 상한 + 2단계 분할
+    python -m backend.demo_dca_experiment --loop --max-loss-pct 0   # 손실 상한 끔(권장하지 않음)
     python -m backend.demo_dca_experiment --status                # 계좌·포지션·차수·성적
     python -m backend.demo_dca_experiment --reset / --stop / --resume
     run_demo_dca_experiment.bat                                   # Windows 더블클릭
@@ -94,18 +105,35 @@ RULES_SOURCE = "partner-reply-2026-10-16"
 
 BAR_TF = "5"                            # 5분 완성봉
 BAR_TF_MS = 300_000
+HOUR_MS = 3_600_000
 BAR_DELAY_SEC = 30                      # 봉 마감 뒤 이만큼 지나면 그 봉을 '확정'으로 본다
 MIN_CANDLES = 120                       # RSI Wilder가 99개 종가를 쓴다 — 여유 있게
 MIN_CANDLES_4H = 30
+MIN_CANDLES_1H = 12                     # 박스는 1시간봉 12개부터(6시간)
 RSI_WINDOW = 99                         # dca-ind.js rsiBars
 STALE_MS = 600_000                      # 마지막 완성봉이 10분 넘게 옛것이면 조건은 거짓
 DEFAULT_SCAN_SEC = 30
 DEFAULT_STATUS_SEC = 60
 DEFAULT_POS_TICK_SEC = 5                # 포지션이 열려 있는 동안 현재가를 보는 간격(초)
-DEFAULT_TP2_PCT = 20.0                  # 분할 익절 2차 목표(증거금 +20%)
-DEFAULT_TP1_FRAC = 0.5                  # 1차에서 익절하는 보유 비율
-DEFAULT_BE_PCT = 1.5                    # 1차 뒤 본절 손절 = 평단 + 증거금 1.5%(수수료 여유)
+DEFAULT_TP2_PCT = 20.0                  # (분할 모드) 2차 목표(증거금 +20%)
+DEFAULT_TP1_FRAC = 0.5                  # (분할 모드) 1차에서 익절하는 보유 비율
+DEFAULT_BE_PCT = 1.5                    # (분할 모드) 1차 뒤 본절 손절 = 평단 + 증거금 1.5%
 RETRY_SEC = 60
+
+# --- B안(타 AI 방식) 진입: 1시간봉 박스 + 5분봉 RSI14·BB(20, 2.0σ)·EMA(20/50/200)
+DEFAULT_STRATEGY = "box"
+BOX_LOOKBACK_1H = 24                    # 박스 = 최근 24시간(1시간봉 24개)
+BOX_EDGE_PCT = 0.15                     # 박스 상·하단 '부근' 폭(%)
+BOX_MIN_BARS = 12
+RSI_OB = 70.0                           # 과매수
+RSI_OS = 30.0                           # 과매도
+BOX_BB_LEN = 20
+BOX_BB_K = 2.0
+BOX_EMA = (20, 50, 200)
+
+# --- 손실 상한(핵심 안전선)
+DEFAULT_MAX_LOSS_PCT = 15.0             # 그 판 자본(계좌)의 15% — 타 AI 화면의 -12.4%와 비슷한 수준
+DEFAULT_MAX_LOSS_BASIS = "capital"      # capital(그 판 자본) | margin(현재 증거금)
 
 DEFAULT_LEV = 50.0
 MAX_LEV = 50.0
@@ -162,15 +190,21 @@ class DCAConfig:
     leverage: float = DEFAULT_LEV
     first_pct: float = 13.0              # 1차 증거금 = 가용 잔고 × 이 %(원본 member.firstPct)
     tp_pct: float = 10.0                 # 증거금 기준 1차 익절 %(원본 member.tpPct)
-    split_tp: bool = True                # 2단계 분할 익절 + 본절 보호(끄면 +tp_pct 전량 익절)
-    tp2_pct: float = DEFAULT_TP2_PCT     # 2차 목표(남은 물량) — 증거금 %
-    tp1_frac: float = DEFAULT_TP1_FRAC   # 1차에서 줄이는 비율(0.5 = 50%)
-    be_pct: float = DEFAULT_BE_PCT       # 1차 뒤 본절 손절(증거금 %)
+    split_tp: bool = False               # 기본 꺼짐 = +tp_pct 전량 익절(타 AI처럼 빠른 회전)
+    tp2_pct: float = DEFAULT_TP2_PCT     # (분할 모드) 2차 목표(남은 물량) — 증거금 %
+    tp1_frac: float = DEFAULT_TP1_FRAC   # (분할 모드) 1차에서 줄이는 비율(0.5 = 50%)
+    be_pct: float = DEFAULT_BE_PCT       # (분할 모드) 1차 뒤 본절 손절(증거금 %)
+    strategy: str = DEFAULT_STRATEGY     # box(1H 박스 + 5m RSI/BB/EMA + BULL/BEAR AI) | rich(원본)
+    box_lookback: int = BOX_LOOKBACK_1H  # 박스 = 1시간봉 최근 몇 봉
+    box_edge_pct: float = BOX_EDGE_PCT   # 박스 상·하단 '부근' 폭 %
+    max_loss_pct: float = DEFAULT_MAX_LOSS_PCT     # 그 판 자본(또는 증거금) 기준 손실 상한 %(0=끔)
+    max_loss_basis: str = DEFAULT_MAX_LOSS_BASIS   # capital | margin
     pos_tick_sec: int = DEFAULT_POS_TICK_SEC   # 포지션 보유 중 현재가 확인 간격(초)
     cap_pct: float = 100.0               # 운용 상한(가용 잔고 대비 %) — 원본 autoRun.capPct
     source: str = "auto"                 # 5분봉 출처 auto|bybit|okx|bitget
-    limit: int = 200                     # 받을 5분봉 수
+    limit: int = 300                     # 받을 5분봉 수(EMA200을 쓰려면 200개 이상)
     four_hour_limit: int = 100           # 받을 4시간봉 수
+    one_hour_limit: int = 72             # 받을 1시간봉 수(박스 24봉 + 여유)
     stages: Tuple[StageRule, ...] = DEFAULT_STAGES
     reserve_lev_pct: Optional[float] = None   # 마지막 차수에 강제 적용(원본 0.48, 기본 없음)
     entry_mode: str = "auto"             # auto(AI→기술) | ai | tech
@@ -221,6 +255,16 @@ def validate_settings(cfg: DCAConfig) -> None:
         raise ValueError(f"운용 상한은 1~100%만 허용합니다: {cfg.cap_pct}%")
     if str(cfg.sl_mode) not in ("auto", "pct", "off"):
         raise ValueError(f"손절 방식은 auto·pct·off만: {cfg.sl_mode}")
+    if str(cfg.strategy) not in ("box", "rich"):
+        raise ValueError(f"진입 전략은 box·rich만: {cfg.strategy}")
+    if not (2 <= int(cfg.box_lookback) <= 72):
+        raise ValueError(f"박스 1시간봉 수는 2~72개만: {cfg.box_lookback}")
+    if not (0.0 <= float(cfg.box_edge_pct) <= 1.0):
+        raise ValueError(f"박스 부근 폭은 0~1%만: {cfg.box_edge_pct}%")
+    if not (0.0 <= float(cfg.max_loss_pct) <= 90.0):
+        raise ValueError(f"손실 상한은 0~90%만: {cfg.max_loss_pct}% (0=끔)")
+    if str(cfg.max_loss_basis) not in ("capital", "margin"):
+        raise ValueError(f"손실 상한 기준은 capital·margin만: {cfg.max_loss_basis}")
     if not (5.0 <= float(cfg.sl_pct) <= 75.0):
         raise ValueError(f"직접 손절은 5~75%만 허용합니다: {cfg.sl_pct}%")
     for name, value in (("sl_dist_pct", cfg.sl_dist_pct), ("sl_est_dist_pct", cfg.sl_est_dist_pct)):
@@ -580,6 +624,40 @@ def auto_sl_trigger(dir_: int, avg: float, liq: float, src: str, tick,
     return trigger
 
 
+def loss_cap_price(dir_: int, avg: float, qty: float, capital: float, pct: float, tick,
+                   basis: str = "capital", margin: Optional[float] = None,
+                   liq: Optional[float] = None) -> Optional[Decimal]:
+    """손실 상한 %에 해당하는 가격 — 평단 쪽으로 반올림해 상한을 넘기지 않는다.
+
+    basis="capital"이면 그 판에 배정한 자본(계좌) 기준, "margin"이면 지금 총 증거금 기준이다.
+    허용 손실액 = 기준 × pct% 이고, 필요한 가격 이동 = 허용 손실액 ÷ 보유 수량이다.
+    청산가보다 멀면(그 전에 강제청산이 오면) **주문할 수 없으므로 None** — 그때는 청산이 먼저다.
+    """
+    if dir_ not in (1, -1) or not (avg > 0) or not (qty > 0) or not (pct > 0) or not (tick > 0):
+        return None
+    base = float(margin) if (str(basis) == "margin" and margin) else float(capital)
+    if not (base > 0):
+        return None
+    move = float(base) * float(pct) / 100.0 / float(qty)
+    raw = float(avg) - dir_ * move
+    if raw <= 0:
+        return None
+    unit = _dec(tick)
+    n = _dec(raw) / unit
+    k = n.to_integral_value(rounding=ROUND_CEILING) if dir_ == 1 \
+        else n.to_integral_value(rounding=ROUND_FLOOR)
+    price = k * unit
+    if liq and float(liq) > 0:
+        gap = MIN_TICKS * _dec(tick)
+        if dir_ == 1 and price <= _dec(liq) + gap:
+            return None                     # 청산가보다 멀다 — 이 단계에서는 상한을 걸 수 없다
+        if dir_ == -1 and price >= _dec(liq) - gap:
+            return None
+    if dir_ * (avg - float(price)) <= 0:
+        return None
+    return price
+
+
 # ---------------------------------------------------------------------- 클라이언트
 
 class DcaBybitClient(BybitClient):
@@ -782,6 +860,24 @@ ENTRY_WORDS = {
     "HOLD": "HOLD", "WAIT": "HOLD", "NONE": "HOLD", "관망": "HOLD", "대기": "HOLD", "보류": "HOLD",
 }
 
+ENTRY_SYSTEM_BOX = """당신은 바이비트 **데모 계좌**(모의 USDT, 실돈 아님)에서 {symbol}을 매매하는 실험용 판단자입니다.
+이 매매는 **1시간봉 박스 + 5분봉 RSI14 · 볼린저(20, 2.0σ) · EMA(20/50/200)**로 1차 진입 방향을 고르고,
+불리하면 2·3·4차에 증거금을 더 넣는 물타기(DCA)입니다. 익절은 평단 대비 증거금 +{tp_pct:g}%(가격 {tp_move:.2f}%),
+손실 상한은 그 판 자본의 {max_loss:g}%입니다. 1차 방향이 틀리면 상한에서 잘리므로 방향이 중요합니다.
+
+판단 순서 (반드시 둘 다)
+1. **BULL(강세) 관점** — 지금 롱이 맞다고 보는 근거 2~3개를 숫자로.
+2. **BEAR(약세) 관점** — 지금 숏이 맞다고 보는 근거 2~3개를 숫자로.
+3. 두 관점을 저울질해 **LONG/SHORT/HOLD** 하나를 고른다. 우위가 애매하면 HOLD(관망은 실패가 아닙니다).
+
+기준
+- 박스 상단 부근 + RSI 과매수는 되돌림(숏), 박스 하단 부근 + RSI 과매도는 되돌림(롱)이 기본입니다.
+- 단, EMA20>50>200 정배열에서 박스를 **상방 돌파**하면 추세 지속(롱), 역배열에서 **하방 이탈**하면 지속(숏)으로 봅니다.
+- 볼린저 상·하단 터치는 추세와 반대면 반전, 추세와 같으면 지속 신호입니다.
+- 뉴스·펀더멘털은 지어내지 말고 주어진 숫자만 인용하세요. 사유는 한국어 1~2문장.
+- 출력은 JSON 객체 하나만:
+  {{"bull":"강세 근거 1~2문장","bear":"약세 근거 1~2문장","decision":"LONG"|"SHORT"|"HOLD","reason":"최종 판단 1~2문장"}}"""
+
 ENTRY_SYSTEM = """당신은 바이비트 **데모 계좌**(모의 USDT, 실돈 아님)에서 {symbol} 5분봉으로 **1차 진입 방향**을 고르는 실험용 판단자입니다.
 이 매매는 리치식 1~4차 물타기(DCA)입니다. 1차 진입 뒤 불리한 쪽으로 가면 2·3·4차에 증거금을 더 넣고,
 익절은 평단 대비 증거금 +{tp_pct:g}%(가격 {tp_move:.2f}%)입니다. 4차까지 가면 손실도 커지므로 **1차 방향이 중요합니다.**
@@ -831,6 +927,23 @@ def parse_entry_response(raw: str) -> Dict:
     return {"decision": decision, "reason": reason, "parse_error": None}
 
 
+def parse_box_response(raw: str) -> Dict:
+    """B안 AI 응답 — BULL/BEAR 요약 + LONG/SHORT/HOLD 판정."""
+    base = {"decision": "HOLD", "reason": "", "bull": "", "bear": "", "parse_error": None}
+    try:
+        obj = parse_json_object(raw)
+    except (ValueError, json.JSONDecodeError) as exc:
+        return {**base, "reason": f"AI 응답을 읽지 못해 관망: {exc}", "parse_error": str(exc)}
+    decision = ENTRY_WORDS.get(str(obj.get("decision", obj.get("action", obj.get("verdict")))).strip().upper())
+    if decision is None:
+        return {**base, "reason": f"AI 판단을 알아보지 못해 관망(decision={obj.get('decision')!r})",
+                "parse_error": "알 수 없는 decision"}
+    bull = str(obj.get("bull") or obj.get("bull_case") or obj.get("강세") or "").strip()[:300]
+    bear = str(obj.get("bear") or obj.get("bear_case") or obj.get("약세") or "").strip()[:300]
+    reason = str(obj.get("reason") or obj.get("이유") or "").strip()[:400] or "사유 없음"
+    return {"decision": decision, "reason": reason, "bull": bull, "bear": bear, "parse_error": None}
+
+
 class EntryDecider:
     """1차 진입 방향 — AI(기본) → 실패하면 기술적 필터. 절대 예외로 루프를 죽이지 않는다."""
 
@@ -862,13 +975,21 @@ class EntryDecider:
 
     def decide(self, context: Dict, cfg: DCAConfig) -> Dict:
         tp_move = float(cfg.tp_pct) / (100.0 * float(cfg.leverage)) * 100.0
-        system = ENTRY_SYSTEM.format(symbol=cfg.symbol, tp_pct=float(cfg.tp_pct), tp_move=tp_move)
+        box_mode = str(getattr(cfg, "strategy", "rich")) == "box"
+        if box_mode:
+            system = ENTRY_SYSTEM_BOX.format(
+                symbol=cfg.symbol, tp_pct=float(cfg.tp_pct), tp_move=tp_move,
+                max_loss=float(getattr(cfg, "max_loss_pct", 0.0) or 0.0))
+            ask = ("아래 1시간봉 박스·5분봉 지표·후보 신호를 보고 BULL과 BEAR를 차례로 정리한 뒤 "
+                   "방향을 고르세요. JSON 하나만 출력합니다.\n")
+        else:
+            system = ENTRY_SYSTEM.format(symbol=cfg.symbol, tp_pct=float(cfg.tp_pct), tp_move=tp_move)
+            ask = "아래 5분봉·4시간봉 문맥을 보고 1차 진입 방향을 고르세요. JSON 하나만 출력합니다.\n"
         try:
             self.calls += 1
             raw = self._ensure().complete(
-                system, "아래 5분봉·4시간봉 문맥을 보고 1차 진입 방향을 고르세요. JSON 하나만 출력합니다.\n"
-                        + json.dumps(context, ensure_ascii=False, separators=(",", ":")))
-            result = parse_entry_response(raw)
+                system, ask + json.dumps(context, ensure_ascii=False, separators=(",", ":")))
+            result = parse_box_response(raw) if box_mode else parse_entry_response(raw)
         except Exception as exc:              # 키 없음·네트워크·한도
             self.errors += 1
             self.last_error = str(exc)[:300]
@@ -958,6 +1079,185 @@ def tech_direction(bars5: Sequence[Dict], bars4h: Sequence[Dict], price: float) 
     return {"decision": "HOLD", "score": score, "reason": "기술 필터 관망: " + " · ".join(notes)}
 
 
+def _box_from(window: Sequence[Dict], price: Optional[float]) -> Optional[Dict]:
+    rows = [b for b in window if b.get("h") is not None and b.get("l") is not None]
+    if len(rows) < BOX_MIN_BARS:
+        return None
+    high = max(float(b["h"]) for b in rows)
+    low = min(float(b["l"]) for b in rows)
+    if not (high > low > 0):
+        return None
+    pos = None
+    if price:
+        pos = max(0.0, min(1.0, (float(price) - low) / (high - low)))
+    return {"high": high, "low": low, "mid": (high + low) / 2.0,
+            "width_pct": (high - low) / low * 100.0, "pos": pos, "bars": len(rows)}
+
+
+def box_levels(bars_1h: Sequence[Dict], price: Optional[float],
+               lookback: int = BOX_LOOKBACK_1H) -> Optional[Dict]:
+    """1시간봉 박스 — 최근 lookback봉의 고가·저가와 현재가의 위치(0=하단, 1=상단)."""
+    if not bars_1h:
+        return None
+    window = list(bars_1h)[-int(lookback):]
+    if len(window) < BOX_MIN_BARS:
+        return None
+    return _box_from(window, price)
+
+
+def box_levels_from_5m(bars5: Sequence[Dict], price: Optional[float],
+                       lookback: int = BOX_LOOKBACK_1H) -> Optional[Dict]:
+    """1시간봉을 못 받았을 때 — 5분봉 lookback시간치로 같은 박스를 만든다."""
+    if not bars5:
+        return None
+    need = int(int(lookback) * 60 / 5)
+    window = list(bars5)[-min(len(bars5), need):]
+    return _box_from(window, price)
+
+
+def find_box(bars5: Sequence[Dict], bars_1h: Sequence[Dict], price: Optional[float],
+             lookback: int = BOX_LOOKBACK_1H) -> Optional[Dict]:
+    """박스 상·하단 — 1시간봉 우선, 없으면 5분봉 대체."""
+    return box_levels(bars_1h, price, lookback) or box_levels_from_5m(bars5, price, lookback)
+
+
+def box_direction(bars5: Sequence[Dict], bars_1h: Sequence[Dict], price: float,
+                  lookback: int = BOX_LOOKBACK_1H, edge_pct: float = BOX_EDGE_PCT) -> Dict:
+    """B안 기술 판단 — 박스 위치·RSI14·볼린저(20, 2.0σ)·EMA(20/50/200) 점수.
+
+    점수 ±2 이상이면 후보. 추세 정렬이 뚜렷하고 박스를 돌파/이탈했으면 지속 쪽에,
+    그렇지 않은 박스 부근 터치는 되돌림 쪽에 점수를 준다(AI가 없거나 실패할 때 이 판단을 쓴다).
+    """
+    closes = [float(b["c"]) for b in bars5]
+    ema20 = ema_series(closes, BOX_EMA[0])[-1] if len(closes) >= BOX_EMA[0] else None
+    ema50 = ema_series(closes, BOX_EMA[1])[-1] if len(closes) >= BOX_EMA[1] else None
+    ema200 = ema_series(closes, BOX_EMA[2])[-1] if len(closes) >= BOX_EMA[2] else None
+    rsi = rsi_wilder(closes, 14)
+    bands = bollinger(closes, BOX_BB_LEN, BOX_BB_K)
+    box = find_box(bars5, bars_1h, price, lookback)
+    score = 0
+    notes: List[str] = []
+    signals: List[str] = []
+
+    def add(points: int, note: str, signal: Optional[str] = None) -> None:
+        nonlocal score
+        score += points
+        notes.append(note)
+        if signal:
+            signals.append(signal)
+
+    # 1) 5분봉 EMA 정렬
+    if ema20 is not None and ema50 is not None and price:
+        if ema20 > ema50 * 1.0000001:
+            add(1, "5분 EMA20>50")
+        elif ema20 < ema50 * 0.9999999:
+            add(-1, "5분 EMA20<50")
+    if ema200 is not None and price:
+        if price > ema200 * 1.0000001:
+            add(1, "가격>EMA200")
+        elif price < ema200 * 0.9999999:
+            add(-1, "가격<EMA200")
+    trend_up = bool((ema20 is not None and ema50 is not None and ema20 > ema50 * 1.0000001)
+                    or (ema200 is not None and price and price > ema200 * 1.0000001))
+    trend_down = bool((ema20 is not None and ema50 is not None and ema20 < ema50 * 0.9999999)
+                      or (ema200 is not None and price and price < ema200 * 0.9999999))
+
+    # 2) 1시간봉 박스 상·하단 — 박스 끝에서의 되돌림이 가장 센 신호(±3)
+    box_hit = False
+    if box and price:
+        top, bottom = box["high"], box["low"]
+        near_top = (top - price) / top * 100.0 <= max(0.0, float(edge_pct))
+        near_bottom = (price - bottom) / bottom * 100.0 <= max(0.0, float(edge_pct))
+        if price >= top:
+            box_hit = True
+            if trend_up:
+                add(2, "박스 상단 돌파", f"LONG: 박스 상단 {top:,.2f} 돌파 + EMA 정배열 — 추세 지속")
+            elif rsi is not None and rsi >= RSI_OB:
+                add(-3, f"RSI {rsi:.1f} 과매수", f"SHORT: 박스 상단 {top:,.2f} + RSI {rsi:.1f} 과매수(되돌림)")
+            else:
+                add(-1, "박스 상단 저항", f"SHORT 가점: 박스 상단 {top:,.2f} 돌파 실패 구간")
+        elif near_top:
+            box_hit = True
+            if rsi is not None and rsi >= RSI_OB and not trend_up:
+                add(-3, f"RSI {rsi:.1f} 과매수", f"SHORT: 박스 상단 부근 + RSI {rsi:.1f} 과매수(되돌림)")
+            elif trend_up:
+                add(1, "박스 상단 임박", f"LONG 가점: 박스 상단 {top:,.2f} 돌파 시도(추세 정렬)")
+            else:
+                add(-1, "박스 상단 부근", f"SHORT 가점: 박스 상단 {top:,.2f} 부근")
+        if price < bottom:
+            box_hit = True
+            if trend_down:
+                add(-2, "박스 하단 이탈", f"SHORT: 박스 하단 {bottom:,.2f} 이탈 + EMA 역배열 — 추세 지속")
+            elif rsi is not None and rsi <= RSI_OS:
+                add(2, f"RSI {rsi:.1f} 과매도", f"LONG: 박스 하단 {bottom:,.2f} 이탈 + RSI {rsi:.1f} 과매도(반전 시도)")
+            else:
+                add(1, "박스 하단 지지", f"LONG 가점: 박스 하단 {bottom:,.2f} 이탈 실패 구간")
+        elif near_bottom:
+            box_hit = True
+            if rsi is not None and rsi <= RSI_OS:
+                add(3, f"RSI {rsi:.1f} 과매도", f"LONG: 박스 하단 부근 + RSI {rsi:.1f} 과매도(되돌림)")
+            elif trend_down:
+                add(-1, "박스 하단 임박", f"SHORT 가점: 박스 하단 {bottom:,.2f} 이탈 시도(추세 정렬)")
+            else:
+                add(1, "박스 하단 부근", f"LONG 가점: 박스 하단 {bottom:,.2f} 부근")
+
+    # 3) 볼린저(20, 2.0σ) 터치·이탈 — 박스 신호가 없을 때만 더한다(같은 사건을 두 번 세지 않게)
+    if bands and price and not box_hit:
+        if price <= bands["lower"]:
+            if trend_down:
+                add(-1, "BB 하단 이탈", "SHORT 가점: 볼린저 하단 이탈(하락 추세 지속)")
+            else:
+                add(1, "BB 하단 터치", "LONG 가점: 볼린저 하단 터치(반전)")
+        elif price >= bands["upper"]:
+            if trend_up:
+                add(1, "BB 상단 돌파", "LONG 가점: 볼린저 상단 돌파(상승 추세 지속)")
+            else:
+                add(-1, "BB 상단 터치", "SHORT 가점: 볼린저 상단 터치(반전)")
+
+    result = {"decision": "HOLD" if abs(score) < 2 else ("LONG" if score > 0 else "SHORT"),
+              "score": score, "notes": notes, "signals": signals, "box": box,
+              "rsi14": None if rsi is None else _num(rsi, 1),
+              "ema": {"20": _num(ema20), "50": _num(ema50), "200": _num(ema200)},
+              "bollinger": None if not bands else {k: _num(v) for k, v in bands.items() if k != "sd"}}
+    label = {"LONG": "롱", "SHORT": "숏", "HOLD": "관망"}[result["decision"]]
+    result["reason"] = f"B안 기술 점수 {score:+d} → {label}: " + " · ".join(notes[-4:] or ["신호 없음"])
+    return result
+
+
+def build_box_context(bars5: Sequence[Dict], bars_1h: Sequence[Dict], price: float,
+                      box: Optional[Dict] = None, candidate: Optional[Dict] = None) -> Dict:
+    """B안 AI 문맥 — 박스·5분봉 지표·후보 신호를 숫자로 준다."""
+    closes = [float(b["c"]) for b in bars5]
+    highs = [float(b["h"]) for b in bars5]
+    lows = [float(b["l"]) for b in bars5]
+    ema20 = ema_series(closes, 20)[-1] if len(closes) >= 20 else None
+    ema50 = ema_series(closes, 50)[-1] if len(closes) >= 50 else None
+    ema200 = ema_series(closes, 200)[-1] if len(closes) >= 200 else None
+    atr = atr_series(list(bars5), 14)[-1] if len(closes) >= 15 else None
+    bands = bollinger(closes, BOX_BB_LEN, BOX_BB_K)
+    recent = bars5[-12:]
+    return {
+        "종목": None,       # 호출 쪽에서 채운다
+        "전략": "B안: 1시간봉 박스 + 5분봉 RSI14·BB(20, 2.0σ)·EMA(20/50/200) + BULL/BEAR 토론",
+        "현재가": _num(price),
+        "1시간봉박스": None if not box else {
+            "상단": _num(box["high"]), "하단": _num(box["low"]), "중간": _num(box["mid"]),
+            "폭%": _num(box["width_pct"]), "현재위치%": None if box.get("pos") is None else _num(box["pos"] * 100, 1),
+            "봉수": box.get("bars")},
+        "5분봉": {
+            "EMA20": _num(ema20), "EMA50": _num(ema50), "EMA200": _num(ema200),
+            "RSI14": _num(rsi_wilder(closes, 14)),
+            "볼린저20_2.0": None if not bands else {k: _num(v) for k, v in bands.items() if k != "sd"},
+            "ATR%": _num((atr / price * 100) if atr and price else None),
+            "직전20봉고저": [_num(max(highs[-20:])), _num(min(lows[-20:]))],
+            "최근12봉": [{"o": _num(b["o"]), "h": _num(b["h"]), "l": _num(b["l"]),
+                        "c": _num(b["c"]), "v": _num(b.get("v"))} for b in recent],
+        },
+        "후보신호": (candidate or {}).get("signals") or [],
+        "기술점수": (candidate or {}).get("score"),
+    }
+
+
 # ---------------------------------------------------------------------- 엔진
 
 class DemoDcaExperiment:
@@ -1038,11 +1338,17 @@ class DemoDcaExperiment:
             try:
                 c = load_candles(self.cfg.symbol, BAR_TF, self.cfg.limit, name)
                 h4 = load_candles(self.cfg.symbol, "240", self.cfg.four_hour_limit, name)
+                try:
+                    h1 = load_candles(self.cfg.symbol, "60", self.cfg.one_hour_limit, name)
+                except Exception:
+                    h1 = {}                             # 박스는 5분봉으로 대체한다
                 candles, candles_4h = c.get("candles") or [], h4.get("candles") or []
+                candles_1h = h1.get("candles") or []
                 if len(candles) < MIN_CANDLES or len(candles_4h) < MIN_CANDLES_4H:
                     errors.append(f"{name}: 봉 부족({len(candles)}/{len(candles_4h)})")
                     continue
-                return {"source": name, "candles": candles, "candles_4h": candles_4h}
+                return {"source": name, "candles": candles, "candles_4h": candles_4h,
+                        "candles_1h": candles_1h}
             except Exception as exc:
                 errors.append(f"{name}: {exc}")
         raise RuntimeError("5분봉·4시간봉을 받지 못했습니다 — " + " / ".join(errors))
@@ -1097,6 +1403,14 @@ class DemoDcaExperiment:
             "bars": {"tf": BAR_TF, "closedOnly": True},
             "leverage": float(self.cfg.leverage), "firstPct": float(self.cfg.first_pct),
             "tpPct": float(self.cfg.tp_pct), "capPct": float(self.cfg.cap_pct),
+            "strategy": str(self.cfg.strategy),
+            "box": None if str(self.cfg.strategy) != "box" else {
+                "lookback1h": int(self.cfg.box_lookback), "edgePct": float(self.cfg.box_edge_pct),
+                "rsi": 14, "bb": [BOX_BB_LEN, BOX_BB_K], "ema": list(BOX_EMA),
+                "ai": "BULL/BEAR 요약 뒤 LONG/SHORT/HOLD"},
+            "maxLoss": {"pct": float(self.cfg.max_loss_pct), "basis": str(self.cfg.max_loss_basis),
+                        "stages": "1~4차 어느 단계든",
+                        "action": "reduce-only 즉시 청산 + 거래소 STOP"},
             "splitTp": {"on": bool(self.cfg.split_tp), "tp1Pct": float(self.cfg.tp_pct),
                         "tp2Pct": float(self.cfg.tp2_pct), "frac": float(self.cfg.tp1_frac),
                         "bePct": float(self.cfg.be_pct), "basis": "margin",
@@ -1234,16 +1548,19 @@ class DemoDcaExperiment:
 
     def tick(self, candles: Optional[Sequence[Dict]] = None,
              candles_4h: Optional[Sequence[Dict]] = None,
-             now_ms: Optional[int] = None) -> Dict:
+             now_ms: Optional[int] = None,
+             candles_1h: Optional[Sequence[Dict]] = None) -> Dict:
         """한 번 점검한다. candles를 주면 네트워크 없이 돈다(시험·재생)."""
         now_ms = int(now_ms if now_ms is not None else self.now().timestamp() * 1000)
         source = None
         if candles is None:
             data = self.fetch()
             candles, candles_4h = data["candles"], data.get("candles_4h")
+            candles_1h = data.get("candles_1h")
             source = data.get("source")
         bars = closed_bars(candles, self.tf_ms, now_ms)
         bars_4h = closed_bars(candles_4h or [], 4 * 3_600_000, now_ms)
+        bars_1h = closed_bars(candles_1h or [], HOUR_MS, now_ms)
         if not bars:
             raise RuntimeError("확정 봉이 없습니다(캔들 부족 또는 시각 이상)")
         last = bars[-1]
@@ -1310,7 +1627,7 @@ class DemoDcaExperiment:
                               "내 기록이 아니므로 건드리지 않습니다(수동 진입·다른 엔진)")
         else:
             action, events, ai_result, order = self._try_entry(state, bars, bars_4h, price,
-                                                               account, last, now_ms)
+                                                               account, last, now_ms, bars_1h)
         return self._finish(state, last, action, events, source=source, bars=len(bars),
                             price=price, account=account, ai=ai_result, order=order)
 
@@ -1398,6 +1715,18 @@ class DemoDcaExperiment:
                               "전체 점검으로 바로 보호합니다")
             else:
                 events.append(f"가격이 본절 {float(pos['be']):,.2f} 아래로 — 거래소 손절이 나갑니다")
+        elif (self._loss_cap(pos, px) or {}).get("hit"):
+            cap = self._loss_cap(pos, px)
+            pos["stop_kind"] = "max_loss"
+            if self.mock:
+                exit_price = float(pos.get("stop") or px)
+                action, evs = self._close(state, pos, None, account, None, reason="STOP",
+                                          exit_price=exit_price, now_ms=now_ms)
+                events += evs
+            else:
+                rec["delegate"] = True
+                action = "DELEGATE"
+            events.append(self._cap_note(cap))
         else:
             next_stage = int(pos.get("stage") or 1) + 1
             rule = stage_rule(self.cfg, next_stage)
@@ -1483,6 +1812,15 @@ class DemoDcaExperiment:
                 action, evs = self._close(state, pos, ex, account, last, reason="TARGET",
                                           exit_price=price, now_ms=now_ms)
                 return action, events + evs, None, None
+        # 2-c) 손실 상한 — 그 판 자본(또는 증거금)의 --max-loss-pct에 닿았으면 즉시 청산
+        cap = self._loss_cap(pos, price)
+        if cap and cap["hit"]:
+            exit_price = price
+            if self.mock and pos.get("stop") and pos.get("stop_kind") == "max_loss":
+                exit_price = float(pos["stop"])          # 봉 안에서 상한 자리를 지났다 — 그 가격에 청산
+            action, evs = self._close(state, pos, ex, account, last, reason="STOP",
+                                      exit_price=exit_price, now_ms=now_ms)
+            return action, events + evs + [self._cap_note(cap)], None, None
         # 3) 시간 청산
         if self.cfg.time_exit and self._bars_held(pos, last) >= int(self.cfg.max_hold_bars):
             action, events = self._close(state, pos, ex, account, last, reason="TIME", now_ms=now_ms)
@@ -1551,6 +1889,79 @@ class DemoDcaExperiment:
         notes = self._apply_protection(state["position"], last, price)
         return True, notes
 
+    def _loss_cap(self, pos: Dict, price: Optional[float]) -> Optional[Dict]:
+        """손실 상한 점검 — 그 판 자본(또는 현재 증거금) 기준 `--max-loss-pct`에 닿았는지.
+
+        기본(capital)은 1차 진입 때 배정한 판 자본(가용 잔고 × 운용 상한 ≈ 계좌)의 %로 잰다.
+        그래서 1·2차를 거치는 동안 손실이 상한을 넘지 않고, 4차 올인까지 가도 계좌 손실은 상한에서 멈춘다.
+        """
+        pct = float(self.cfg.max_loss_pct or 0.0)
+        if pct <= 0 or price is None:
+            return None
+        dir_ = int(pos.get("dir") or _dir_of(pos.get("side")))
+        avg = float(pos.get("avg") or 0.0)
+        qty = float(pos.get("qty") or 0.0)
+        basis = str(self.cfg.max_loss_basis or "capital")
+        base = float(pos.get("margin") or 0.0) if basis == "margin" else float(pos.get("capital") or 0.0)
+        if not (avg > 0 and qty > 0 and base > 0):
+            return None
+        allowed = base * pct / 100.0
+        pnl = dir_ * (float(price) - avg) * qty
+        loss = -pnl
+        return {"pct": pct, "basis": basis, "base": round(base, 4), "allowed": round(allowed, 4),
+                "pnl": round(pnl, 4), "loss": round(loss, 4),
+                "hit": loss >= allowed - 1e-9, "price": _num(price)}
+
+    @staticmethod
+    def _cap_note(cap: Dict) -> str:
+        base_ko = "판 자본" if cap.get("basis") == "capital" else "총 증거금"
+        return (f"손실 상한 {cap['pct']:g}% 도달 — {base_ko} ${cap['base']:.2f}의 "
+                f"${cap['allowed']:.2f} 손실(현재 {cap['pnl']:+.2f} USDT)에서 즉시 청산")
+
+    def _desired_stop(self, pos: Dict) -> Optional[Dict]:
+        """지금 포지션에 걸 STOP — 본절(1차 익절 뒤) > 손실 상한 > 4차 자동 손절 중 가장 가까운 자리."""
+        spec = self.client.get_instrument(self.cfg.symbol)
+        dir_ = int(pos.get("dir") or _dir_of(pos.get("side")))
+        avg = float(pos.get("avg") or 0.0)
+        lev = float(pos.get("leverage") or self.cfg.leverage)
+        if avg <= 0:
+            return None
+        if int(pos.get("tp_stage") or 0) >= 1:
+            be = float(self._targets(pos)["be"] or 0.0)
+            if be > 0:
+                return {"price": _dec(be), "kind": "breakeven"}
+        candidates: List[Dict] = []
+        if float(self.cfg.max_loss_pct or 0) > 0:
+            cap = loss_cap_price(dir_, avg, float(pos.get("qty") or 0.0),
+                                 float(pos.get("capital") or 0.0), float(self.cfg.max_loss_pct),
+                                 spec.tick_size, str(self.cfg.max_loss_basis),
+                                 float(pos.get("margin") or 0.0), pos.get("liq"))
+            if cap is not None:
+                candidates.append({"price": cap, "kind": "max_loss"})
+            # 상한이 청산가보다 멀면(1차처럼 증거금이 작을 때) 거래소에 걸 수 없다 — 청산이 그 역할을 한다.
+            # 엔진은 가격이 그 자리에 닿는 순간(5초 감시·봉 점검) 어차피 청산하므로 상한은 그대로 지켜진다.
+        if int(pos.get("stage") or 1) >= LAST_STAGE and self.cfg.sl_mode != "off":
+            auto = None
+            if self.cfg.sl_mode == "pct":
+                auto = pct_stop_price(dir_, avg, self.cfg.sl_pct, lev, spec.tick_size)
+            else:
+                est = liq_of(dir_, avg, lev, pos.get("liq"))
+                if est:
+                    auto = auto_sl_trigger(dir_, avg, est["liq"], est["src"], spec.tick_size,
+                                           self.cfg.sl_dist_pct, self.cfg.sl_est_dist_pct)
+                    if auto is not None:
+                        pos["liq"] = _num(est["liq"])
+                        pos["stop_src"] = est["src"]
+                if auto is None:
+                    auto = pct_stop_price(dir_, avg, self.cfg.sl_pct, lev, spec.tick_size)
+                    pos["stop_src"] = "pct"
+            if auto is not None:
+                candidates.append({"price": auto, "kind": "auto"})
+        if not candidates:
+            return None
+        return max(candidates, key=lambda c: float(c["price"])) if dir_ == 1 \
+            else min(candidates, key=lambda c: float(c["price"]))
+
     def _targets(self, pos: Dict) -> Dict:
         """이 포지션의 다음 목표·거래소 TP·본절 손절가 — 분할 여부를 한 곳에서 정한다.
 
@@ -1592,11 +2003,10 @@ class DemoDcaExperiment:
         pos["be"] = targets["be"]
         have_tp = _f(ex.get("takeProfit"))
         need_tp = abs(have_tp - want_tp) > float(spec.tick_size) * 1.5
-        want_sl: Optional[float] = None
-        if targets["done"] and targets["be"] > 0:
-            want_sl = float(targets["be"])                      # 1차 익절 뒤 본절 보호
-        elif int(pos.get("stage") or 1) >= LAST_STAGE and self.cfg.sl_mode != "off":
-            want_sl = float(pos.get("stop") or 0.0) or None
+        stop = self._desired_stop(pos)
+        want_sl: Optional[float] = None if stop is None else float(stop["price"])
+        if stop is not None:
+            pos["stop_kind"] = stop["kind"]
         have_sl = _f(ex.get("stopLoss"))
         need_sl = want_sl is not None and abs(have_sl - want_sl) > float(spec.tick_size) * 1.5
         if not (need_tp or need_sl):
@@ -1606,8 +2016,12 @@ class DemoDcaExperiment:
                                          stop_loss=want_sl if need_sl else None)
         except BybitError as exc:
             return f"TP/SL 다시 걸기 실패: {exc}"
-        return ("거래소 TP/SL을 새 평단·본절에 맞췄습니다" if targets["done"]
-                else "거래소 TP/SL을 새 평단에 맞췄습니다")
+        kind = pos.get("stop_kind")
+        kind_ko = {"breakeven": "본절", "max_loss": "손실 상한",
+                   "liquidation_guard": "청산 직전", "auto": "4차 자동", "pct": "증거금 %"}.get(kind or "")
+        tail = f" · 손절은 {kind_ko}" if kind_ko else ""
+        return ("거래소 TP/SL을 새 평단·보호선에 맞췄습니다" + tail if targets["done"]
+                else "거래소 TP/SL을 새 평단에 맞췄습니다" + tail)
 
     def _partial_tp(self, state: Dict, pos: Dict, price: float) -> Tuple[bool, str]:
         """1차 목표에서 보유의 절반을 reduce-only로 익절하고 남은 물량 손절을 본절로 올린다.
@@ -1670,6 +2084,9 @@ class DemoDcaExperiment:
         """
         stop = float(pos.get("stop") or 0.0)
         dir_ = int(pos.get("dir") or _dir_of(pos.get("side")))
+        est = liq_of(dir_, float(pos.get("avg") or 0.0),
+                     float(pos.get("leverage") or self.cfg.leverage), pos.get("liq"))
+        liq = float(est["liq"]) if est else 0.0
         targets = self._targets(pos)
         ladder = bool(targets["ladder"]) and not targets["done"]
         t1 = float(targets["tp1"] or 0.0)
@@ -1683,6 +2100,11 @@ class DemoDcaExperiment:
                     return {"reason": "STOP", "price": stop}
                 if dir_ == -1 and high >= stop:
                     return {"reason": "STOP", "price": stop}
+            if liq > 0:
+                if dir_ == 1 and low <= liq:
+                    return {"reason": "LIQUIDATION", "price": liq}
+                if dir_ == -1 and high >= liq:
+                    return {"reason": "LIQUIDATION", "price": liq}
             if ladder and t1 > 0:
                 if (dir_ == 1 and high >= t1) or (dir_ == -1 and low <= t1):
                     return {"reason": "TP1", "price": t1, "partial": True}
@@ -1693,6 +2115,8 @@ class DemoDcaExperiment:
                     return {"reason": "TARGET", "price": exit_tp}
         if stop > 0 and (dir_ * (price - stop) <= 0):
             return {"reason": "STOP", "price": stop}
+        if liq > 0 and (dir_ * (price - liq) <= 0):
+            return {"reason": "LIQUIDATION", "price": liq}
         if exit_tp > 0 and (dir_ * (price - exit_tp) >= 0):
             return {"reason": "TARGET", "price": exit_tp}
         return None
@@ -1807,12 +2231,9 @@ class DemoDcaExperiment:
         return True, note, order
 
     def _apply_protection(self, pos: Dict, last: Optional[Dict], price: Optional[float] = None) -> List[str]:
-        """새 평단에 거래소 TP(1차 전이면 2차 목표)·SL(4차 또는 1차 뒤 본절)을 다시 건다."""
+        """새 평단에 거래소 TP와 STOP을 다시 건다 — STOP은 본절·손실 상한·4차 자동 중 가장 가까운 자리."""
         notes: List[str] = []
-        spec = self.client.get_instrument(self.cfg.symbol)
         dir_ = int(pos["dir"])
-        avg = float(pos["avg"])
-        stage = int(pos.get("stage") or 1)
         targets = self._targets(pos)
         tp = targets["exchange"]
         pos["tp"] = targets["next"]
@@ -1821,27 +2242,10 @@ class DemoDcaExperiment:
         pos["tp_exchange"] = tp
         pos["be"] = targets["be"]
         sl = None
-        if targets["done"] and targets["be"] > 0:
-            sl = _dec(targets["be"])                                   # 1차 익절 뒤 본절 보호
-        elif stage >= LAST_STAGE and self.cfg.sl_mode != "off":
-            if self.cfg.sl_mode == "pct":
-                sl = pct_stop_price(dir_, avg, self.cfg.sl_pct, float(pos["leverage"]), spec.tick_size)
-            else:
-                est = liq_of(dir_, avg, float(pos["leverage"]), pos.get("liq"))
-                if est:
-                    trig = auto_sl_trigger(dir_, avg, est["liq"], est["src"], spec.tick_size,
-                                           self.cfg.sl_dist_pct, self.cfg.sl_est_dist_pct)
-                    if trig is not None:
-                        sl = trig
-                        pos["liq"] = _num(est["liq"])
-                        pos["stop_src"] = est["src"]
-                    else:
-                        notes.append("자동 손절 자리가 없어 직접 % 손절로 대신합니다")
-                else:
-                    notes.append("청산가를 계산할 수 없어 직접 % 손절로 대신합니다")
-                if sl is None:
-                    sl = pct_stop_price(dir_, avg, self.cfg.sl_pct, float(pos["leverage"]), spec.tick_size)
-                    pos["stop_src"] = "pct"
+        stop = self._desired_stop(pos)
+        if stop is not None:
+            sl = stop["price"]
+            pos["stop_kind"] = stop["kind"]                    # max_loss | auto | breakeven
         if sl is not None and price:
             # 지금 가격이 이미 손절 자리를 지났다면 거래소가 조건 주문을 받지 않는다 — 다음 점검에서 정리
             if dir_ * (float(price) - float(sl)) <= 0:
@@ -1862,7 +2266,8 @@ class DemoDcaExperiment:
     # ------------------------------------------------------------------ 진입
 
     def _try_entry(self, state: Dict, bars: List[Dict], bars_4h: List[Dict], price: float,
-                   account: Dict, last: Dict, now_ms: int):
+                   account: Dict, last: Dict, now_ms: int,
+                   bars_1h: Optional[List[Dict]] = None):
         if self.paused():
             return "SKIP", ["수동 정지 중(--resume로 해제)"], None, None
         entry_ok = self.killswitch.allow_entry()
@@ -1887,7 +2292,7 @@ class DemoDcaExperiment:
                 and not self.cfg.force_entry:
             return "WAIT", ["이미 이 5분봉에서 진입을 판단했습니다 — 다음 봉 마감까지 기다립니다"], None, None
 
-        direction, ai_result = self._direction(bars, bars_4h, price, state)
+        direction, ai_result = self._direction(bars, bars_4h, price, state, bars_1h or [])
         if direction not in ("LONG", "SHORT"):
             return "HOLD", [f"진입 관망: {ai_result.get('reason')}"], ai_result, None
         dir_ = 1 if direction == "LONG" else -1
@@ -1971,14 +2376,17 @@ class DemoDcaExperiment:
             events.append(" · ".join(notes))
         return "OPEN", events, ai_result, order
 
-    def _direction(self, bars: List[Dict], bars_4h: List[Dict], price: float, state: Dict):
-        """방향 결정 — force_entry > ai/auto(AI→기술) > tech."""
+    def _direction(self, bars: List[Dict], bars_4h: List[Dict], price: float, state: Dict,
+                   bars_1h: Optional[List[Dict]] = None):
+        """방향 결정 — force_entry > (B안 박스+AI | 리치식 5m+4h AI) > 기술 필터."""
         forced = str(self.cfg.force_entry or "").lower()
         if forced in ("long", "short"):
             result = {"decision": "LONG" if forced == "long" else "SHORT",
                       "reason": f"--force-entry {forced} (시험용 고정)"}
             state["ai_last"] = {"at": self.now().isoformat(timespec="seconds"), "mode": "forced", **result}
             return result["decision"], result
+        if str(self.cfg.strategy) == "box":
+            return self._direction_box(bars, bars_1h or [], price, state)
         context = None
         if self.cfg.entry_mode in ("auto", "ai"):
             context = build_entry_context(bars, bars_4h, price)
@@ -2007,6 +2415,35 @@ class DemoDcaExperiment:
         state["ai_last"] = {"at": self.now().isoformat(timespec="seconds"), **self._ai_view(tech)}
         return tech["decision"], tech
 
+    def _direction_box(self, bars: List[Dict], bars_1h: List[Dict], price: float, state: Dict):
+        """B안 — 1시간봉 박스 + 5분봉 RSI/BB/EMA 후보를 AI가 BULL/BEAR로 검토한 뒤 방향 결정."""
+        cand = box_direction(bars, bars_1h, price, int(self.cfg.box_lookback),
+                             float(self.cfg.box_edge_pct))
+        if self.cfg.entry_mode in ("auto", "ai"):
+            context = build_box_context(bars, bars_1h, price, cand.get("box"), cand)
+            context["종목"] = self.cfg.symbol
+            try:
+                result = self.ai.decide(context, self.cfg)
+            except Exception as exc:
+                result = {"decision": "HOLD", "reason": f"AI 호출 실패: {exc}", "error": str(exc)[:300]}
+            result["mode"] = "ai"
+            result.setdefault("box_score", cand.get("score"))
+            state["ai_last"] = {"at": self.now().isoformat(timespec="seconds"), **self._ai_view(result)}
+            if result.get("decision") in ("LONG", "SHORT"):
+                return result["decision"], result
+            if self.cfg.entry_mode == "ai":
+                return "HOLD", result
+            # auto: AI를 부를 수 없었거나 응답을 읽지 못했을 때만 기술 점수로 넘어간다(분명한 HOLD는 존중).
+            if not (result.get("error") or result.get("parse_error")):
+                return "HOLD", result
+            cand["mode"] = "box_tech_fallback"
+            cand["ai_reason"] = result.get("reason")
+            state["ai_last"] = {"at": self.now().isoformat(timespec="seconds"), **self._ai_view(cand)}
+            return cand["decision"], cand
+        cand["mode"] = "box_tech"
+        state["ai_last"] = {"at": self.now().isoformat(timespec="seconds"), **self._ai_view(cand)}
+        return cand["decision"], cand
+
     # ------------------------------------------------------------------ 청산
 
     def _close(self, state: Dict, pos: Dict, ex: Optional[Dict], account: Dict, last: Dict,
@@ -2034,7 +2471,10 @@ class DemoDcaExperiment:
         detail = (f"{trade['pnl']:+.2f} USDT ({trade['margin_pct']:+.1f}% 증거금)"
                   if trade.get("pnl") is not None and trade.get("margin_pct") is not None
                   else (f"{trade['pnl']:+.2f} USDT" if trade.get("pnl") is not None else "손익 미확인"))
-        return "CLOSE", [f"{sent} · {trade['reason_ko']} · {detail} · {int(pos.get('stage') or 1)}차까지"]
+        tail = ""
+        if pos.get("stop_kind") == "max_loss":
+            tail = f" · 손실 상한 {float(self.cfg.max_loss_pct):g}%"
+        return "CLOSE", [f"{sent} · {trade['reason_ko']} · {detail} · {int(pos.get('stage') or 1)}차까지{tail}"]
 
     def _record_close(self, state: Dict, pos: Dict, account: Dict, reason_hint: str,
                       estimate_price: Optional[float] = None, last: Optional[Dict] = None) -> Dict:
@@ -2098,6 +2538,8 @@ class DemoDcaExperiment:
             "reason": reason, "reason_ko": ko,
             "tp_stage": int(pos.get("tp_stage") or 0), "partial_pnl": partial_pnl,
             "realized": _num(pos.get("realized"), 4), "be": _num(pos.get("be")),
+            "stop_kind": pos.get("stop_kind"), "strategy": str(self.cfg.strategy),
+            "max_loss_pct": float(self.cfg.max_loss_pct or 0.0),
             "split_off": pos.get("split_off"),
             "bars_held": self._bars_held(pos, last) if last else None,
             "fills": pos.get("fills") or [], "ai": pos.get("ai") or {},
@@ -2121,7 +2563,8 @@ class DemoDcaExperiment:
     def _ai_view(result: Optional[Dict]) -> Dict:
         if not result:
             return {}
-        keys = ("decision", "reason", "mode", "model", "score", "parse_error", "error", "ai_reason")
+        keys = ("decision", "reason", "mode", "model", "score", "box_score", "bull", "bear",
+                "parse_error", "error", "ai_reason")
         return {k: result.get(k) for k in keys if result.get(k) is not None}
 
     def _position_view(self, state: Dict) -> Optional[Dict]:
@@ -2140,6 +2583,7 @@ class DemoDcaExperiment:
                 "tp": _num(pos.get("tp")), "tp2": _num(pos.get("tp2")), "stop": _num(pos.get("stop")),
                 "liq": _num(pos.get("liq")), "margin_pnl_pct": _num(pct, 1),
                 "tp_stage": int(pos.get("tp_stage") or 0), "be": _num(pos.get("be")),
+                "stop_kind": pos.get("stop_kind"),
                 "split_off": pos.get("split_off"), "realized": _num(pos.get("realized")),
                 "opened_at": pos.get("opened_at")}
 
@@ -2287,20 +2731,32 @@ def format_live_line(*, now_ms: int, symbol: str, price: Optional[float], state:
 
 
 def print_banner(engine: DemoDcaExperiment) -> None:
-    print("[demo-dca] EXPERIMENTAL RICH-STYLE 1~4 DCA MODE (Bybit Demo ONLY · NO REAL MONEY)", flush=True)
+    print("[demo-dca] EXPERIMENTAL BOX-AI 1~4 DCA MODE (Bybit Demo ONLY · NO REAL MONEY)", flush=True)
     if engine.mock:
         print("[demo-dca] 모드: mock — 키가 없거나 --mock입니다. 실제 주문은 나가지 않습니다.", flush=True)
     else:
         print("[demo-dca] 모드: 데모 실주문 — api-demo.bybit.com · 모의 USDT만 움직입니다.", flush=True)
     cfg = engine.cfg
+    if str(cfg.strategy) == "box":
+        print(f"[demo-dca] 진입 B안: 1시간봉 {cfg.box_lookback}봉 박스(상·하단 부근 {cfg.box_edge_pct:g}%) + "
+              f"5분봉 RSI14·볼린저(20, 2.0σ)·EMA(20/50/200) + AI BULL/BEAR 토론", flush=True)
+    else:
+        print("[demo-dca] 진입 리치식: Gemini 5분봉+4시간봉 방향 판단(키가 없으면 기술 필터)", flush=True)
     print(f"[demo-dca] 1차: 가용 잔고 {cfg.first_pct:g}% 증거금 · 레버리지 {cfg.leverage:g}배 · "
-          f"1차 익절 평단 대비 증거금 +{cfg.tp_pct:g}% (가격 {cfg.tp_pct / cfg.leverage:.2f}%)", flush=True)
+          f"익절 평단 대비 증거금 +{cfg.tp_pct:g}% (가격 {cfg.tp_pct / cfg.leverage:.2f}%)", flush=True)
     if cfg.split_tp:
-        print(f"[demo-dca] 분할 익절: +{cfg.tp_pct:g}%에서 {cfg.tp1_frac * 100:g}% reduce-only 익절 + "
+        print(f"[demo-dca] 분할 익절(--split-tp): +{cfg.tp_pct:g}%에서 {cfg.tp1_frac * 100:g}% reduce-only 익절 + "
               f"본절 손절(+{cfg.be_pct:g}%) · 2차 +{cfg.tp2_pct:g}% 전량 · "
               f"소액 최소수량 미달이면 +{cfg.tp_pct:g}% 전량 폴백", flush=True)
     else:
-        print(f"[demo-dca] 분할 익절 꺼짐(--no-split-tp) — +{cfg.tp_pct:g}%에서 전량 익절(원본 방식)",
+        print(f"[demo-dca] 익절: +{cfg.tp_pct:g}%에서 전량 익절(기본 — 타 AI처럼 빠른 회전). "
+              f"분할은 --split-tp", flush=True)
+    if float(cfg.max_loss_pct or 0) > 0:
+        base_ko = "판 자본(계좌)" if cfg.max_loss_basis == "capital" else "현재 총 증거금"
+        print(f"[demo-dca] 손실 상한: {base_ko}의 {cfg.max_loss_pct:g}% — 1~4차 어느 단계든 닿으면 "
+              f"즉시 reduce-only 청산 + 거래소 STOP(상한이 청산가보다 안쪽일 때)", flush=True)
+    else:
+        print("[demo-dca] 손실 상한: 꺼짐(--max-loss-pct 0) — 4차까지 손실이 그대로 커질 수 있습니다",
               flush=True)
     for s in cfg.stages:
         cond = f"RSI{s.rsi_len} 롱<{s.long_below:g}/숏>{s.short_above:g}" if s.cond == "rsi" \
@@ -2310,12 +2766,13 @@ def print_banner(engine: DemoDcaExperiment) -> None:
     sl = "끔" if cfg.sl_mode == "off" else (
         f"4차 뒤 평단→청산가 {cfg.sl_dist_pct:g}% (추정 {cfg.sl_est_dist_pct:g}%)"
         if cfg.sl_mode == "auto" else f"4차 뒤 증거금 -{cfg.sl_pct:g}%")
-    print(f"[demo-dca] 자동 손절: {sl} · 시간 청산 {cfg.max_hold_bars}봉(5분) · "
+    print(f"[demo-dca] 4차 자동 손절: {sl} · 시간 청산 {cfg.max_hold_bars}봉(5분) · "
           f"하루 {cfg.max_trades_per_day}회 · 일일 손실 {cfg.daily_loss_pct:g}% 킬스위치", flush=True)
     print(f"[demo-dca] 5분 완성봉 기준 · 포지션 없으면 {cfg.scan_sec}초 · 있으면 {cfg.pos_tick_sec}초마다 "
           f"현재가 확인(시세만) · 1분마다 상태 한 줄", flush=True)
-    print(f"[demo-dca] 1차 방향: {cfg.entry_mode} "
-          f"({'AI 실패 시 기술 필터' if cfg.entry_mode == 'auto' else cfg.entry_mode}) · "
+    mode_ko = ("B안 박스+AI(BULL/BEAR), 실패 시 기술 점수" if str(cfg.strategy) == "box"
+               else ("AI 실패 시 기술 필터" if cfg.entry_mode == "auto" else cfg.entry_mode))
+    print(f"[demo-dca] 1차 방향: {cfg.entry_mode} ({mode_ko}) · "
           f"AI {engine.ai.describe() if hasattr(engine.ai, 'describe') else '준비됨'}", flush=True)
     print(f"[demo-dca] 기록: {engine.state_path} (모의매매·오토 모드·AI 실험과 분리)", flush=True)
     print("[demo-dca] 같은 데모 계좌에서 run_testnet_auto.bat·run_demo_ai_experiment.bat을 동시에 켜지 마세요.",
@@ -2365,8 +2822,10 @@ def print_status(engine: DemoDcaExperiment) -> None:
     print(f"[demo-dca] 모드 {status['mode']} · {status['symbol']} · 주소 {status['client']['baseUrl']}",
           flush=True)
     rules = status["rules"]
-    print(f"        1차 {rules['firstPct']:g}% · {rules['leverage']:g}배 · 익절 증거금 +{rules['tpPct']:g}% · "
-          f"자동 손절 {rules['autoSl']['mode']} · 진입 {('정지(--resume)' if engine.paused() else '허용')}",
+    print(f"       1차 {rules['firstPct']:g}% · {rules['leverage']:g}배 · 익절 증거금 +{rules['tpPct']:g}% · "
+          f"전략 {rules.get('strategy')} · 손실 상한 "
+          f"{(str(rules['maxLoss']['pct']) + '%(' + str(rules['maxLoss']['basis']) + ')') if rules.get('maxLoss') else '-'} · "
+          f"진입 {('정지(--resume)' if engine.paused() else '허용')}",
           flush=True)
     split = rules.get("splitTp") or {}
     if split.get("on"):
@@ -2374,7 +2833,13 @@ def print_status(engine: DemoDcaExperiment) -> None:
               f"+{split['bePct']:g}% · +{split['tp2Pct']:g}% 전량 · 포지션 {rules.get('posTickSec')}초 감시",
               flush=True)
     else:
-        print("        분할 익절 꺼짐 — 1차 목표에서 전량 익절", flush=True)
+        print(f"        익절 +{rules['tpPct']:g}% 전량(기본) — 분할은 --split-tp · "
+              f"손실 상한 {rules['maxLoss']['pct']:g}%({rules['maxLoss']['basis']})", flush=True)
+    box = rules.get("box")
+    if box:
+        print(f"        진입 B안: 1시간봉 {box['lookback1h']}봉 박스 + 5분봉 RSI{box['rsi']}·"
+              f"BB({box['bb'][0]}, {box['bb'][1]:g}σ)·EMA{'/'.join(str(x) for x in box['ema'])} · "
+              f"AI BULL/BEAR → LONG/SHORT/HOLD", flush=True)
     if status.get("account_error"):
         print(f"        계좌 조회 실패: {status['account_error']}", flush=True)
     else:
@@ -2492,6 +2957,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--status", action="store_true", help="계좌·포지션·차수·성적")
     ap.add_argument("--mock", action="store_true", help="키가 있어도 mock으로만 돈다(주문 없음)")
     ap.add_argument("--symbol", default=None, help="ETHUSDT(기본)·SOLUSDT·BTCUSDT (env DCA_SYMBOL)")
+    ap.add_argument("--strategy", default=None, choices=["box", "rich"],
+                    help="1차 진입: box(B안 박스+AI 양측 토론, 기본)·rich(원본 리치식) (env DCA_STRATEGY)")
+    ap.add_argument("--box-lookback", type=int, default=None,
+                    help="1시간봉 박스 봉 수(기본 24 = 24시간, env DCA_BOX_LOOKBACK)")
+    ap.add_argument("--box-edge-pct", type=float, default=None,
+                    help="박스 상·하단 '부근' 폭 %% (기본 0.15, env DCA_BOX_EDGE_PCT)")
+    ap.add_argument("--max-loss-pct", type=float, default=None,
+                    help="손실 상한 %% (기본 15, 0=끔 · env DCA_MAX_LOSS_PCT) — 타 AI 화면의 12.4%%와 비슷")
+    ap.add_argument("--max-loss-basis", default=None, choices=["capital", "margin"],
+                    help="손실 상한 기준: capital(그 판 자본=계좌, 기본)·margin(현재 총 증거금)")
     ap.add_argument("--leverage", type=float, default=None,
                     help="레버리지 1~50배(기본 50, env DCA_LEVERAGE)")
     ap.add_argument("--first-pct", type=float, default=None,
@@ -2499,9 +2974,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--tp-pct", type=float, default=None,
                     help="1차 익절 증거금 %% (기본 10, env DCA_TP_PCT)")
     ap.add_argument("--split-tp", dest="split_tp", action="store_true", default=None,
-                    help="2단계 분할 익절 + 본절 보호(기본 켜짐)")
+                    help="2단계 분할 익절 + 본절 보호(기본 꺼짐 = +tp-pct 전량 익절)")
     ap.add_argument("--no-split-tp", dest="split_tp", action="store_false",
-                    help="분할 없이 +tp-pct에서 전량 익절(원본 방식)")
+                    help="+tp-pct에서 전량 익절(기본값을 명시)")
     ap.add_argument("--tp2-pct", type=float, default=None,
                     help="2차 익절 증거금 %% (기본 20, env DCA_TP2_PCT)")
     ap.add_argument("--tp1-frac", type=float, default=None,
@@ -2569,7 +3044,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         leverage=pick(args.leverage, "DCA_LEVERAGE", DEFAULT_LEV),
         first_pct=pick(args.first_pct, "DCA_FIRST_PCT", 13.0),
         tp_pct=pick(args.tp_pct, "DCA_TP_PCT", 10.0),
-        split_tp=flag(args.split_tp, "DCA_SPLIT_TP", True),
+        split_tp=flag(args.split_tp, "DCA_SPLIT_TP", False),
+        strategy=str(pick(args.strategy, "DCA_STRATEGY", DEFAULT_STRATEGY)).lower(),
+        box_lookback=int(pick(args.box_lookback, "DCA_BOX_LOOKBACK", BOX_LOOKBACK_1H)),
+        box_edge_pct=float(pick(args.box_edge_pct, "DCA_BOX_EDGE_PCT", BOX_EDGE_PCT)),
+        max_loss_pct=float(pick(args.max_loss_pct, "DCA_MAX_LOSS_PCT", DEFAULT_MAX_LOSS_PCT)),
+        max_loss_basis=str(pick(args.max_loss_basis, "DCA_MAX_LOSS_BASIS", DEFAULT_MAX_LOSS_BASIS)).lower(),
         tp2_pct=pick(args.tp2_pct, "DCA_TP2_PCT", DEFAULT_TP2_PCT),
         tp1_frac=pick(args.tp1_frac, "DCA_TP1_FRAC", DEFAULT_TP1_FRAC),
         be_pct=pick(args.be_pct, "DCA_BE_PCT", DEFAULT_BE_PCT),

@@ -9,6 +9,9 @@
 5) 엔진 — 1차 진입 → 2·3·4차 → 익절/손절/시간 청산, 같은 봉 재진입 금지, 하루 제한, 킬스위치
 6) 안전선 — 데모 전용(테스트넷 거부), demo_dca_* 파일만, 다른 엔진 잠금 감지
 7) CLI — --status/--once --mock, 경로 오염 거부
+8) B안 진입 — 1시간봉 박스 + 5분봉 RSI14·BB(20, 2.0σ)·EMA(20/50/200), BULL/BEAR AI, 기술 폴백
+9) 익절 기본값 — 증거금 +10% 전량(분할은 --split-tp)
+10) 손실 상한 — 1~4차 어느 단계든 그 판 자본(또는 증거금)의 --max-loss-pct에서 청산 + 거래소 STOP
 """
 
 import json
@@ -23,13 +26,15 @@ from pathlib import Path
 from backend.bybit_client import (DEMO_BASE_URL, BybitClient, BybitConfigError, Instrument,
                                   OrderRejected)
 from backend.demo_dca_experiment import (BAR_TF_MS, DcaBybitClient, DCAConfig,
-                                         DemoDcaExperiment, adverse_pct, auto_sl_trigger,
-                                         bollinger, breakeven_stop_price, closed_bars, cond_met,
-                                         dca_decision, format_live_line, liq_of, main,
+                                         DemoDcaExperiment, EntryDecider, ENTRY_SYSTEM_BOX,
+                                         adverse_pct, auto_sl_trigger, bollinger, box_direction,
+                                         box_levels, breakeven_stop_price, build_box_context,
+                                         closed_bars, cond_met, dca_decision, find_box,
+                                         format_live_line, liq_of, loss_cap_price, main,
                                          margin_amount, next_bar_close_ms, other_engine_locks,
-                                         pct_stop_price, print_banner, qty_for, rsi_wilder,
-                                         run_live_loop, split_qty, stage_margin_pct, stage_rule,
-                                         tech_direction, tp_price_for, validate_settings)
+                                         parse_box_response, pct_stop_price, print_banner, qty_for,
+                                         rsi_wilder, run_live_loop, split_qty, stage_margin_pct,
+                                         stage_rule, tech_direction, tp_price_for, validate_settings)
 
 TF = BAR_TF_MS
 START = (1_790_000_000_000 // TF) * TF
@@ -55,6 +60,31 @@ def flat(n=120, price=2000.0):
 
 def now_after(candles):
     return int(candles[-1]["t"]) + TF + 5_000
+
+
+def h1_box(high, low, n=30):
+    """1시간봉 박스 — 고가·저가가 일정한 횡보 봉을 5분봉 시작 전에 붙인다."""
+    t0 = START - n * 3_600_000
+    mid = (float(high) + float(low)) / 2.0
+    return [{"t": t0 + i * 3_600_000, "o": mid, "h": float(high), "l": float(low),
+             "c": mid, "v": 1.0} for i in range(n)]
+
+
+class FakeAI:
+    """정해진 판단을 돌려주는 AI — 무엇을 받았는지도 남긴다."""
+
+    def __init__(self, **payload):
+        self.payload = payload
+        self.calls = 0
+        self.context = None
+
+    def describe(self):
+        return {"provider": "fake", "model": "fake-box"}
+
+    def decide(self, context, cfg):
+        self.calls += 1
+        self.context = context
+        return dict(self.payload)
 
 
 class Base(unittest.TestCase):
@@ -83,6 +113,24 @@ class Base(unittest.TestCase):
     def tick(self, eng, candles, candles_4h=None):
         return eng.tick(candles=candles, candles_4h=candles_4h or candles,
                         now_ms=now_after(candles))
+
+    def seed(self, eng, *, symbol="ETHUSDT", side="Buy", qty=0.16, avg=2000.0, lev=50.0,
+             price=2000.0, **over):
+        """포지션이 열린 상태를 만든다(내 기록 + mock 거래소 장부)."""
+        eng.client.set_mock_price(symbol, price)
+        eng.client._mock_positions[symbol] = {
+            "symbol": symbol, "side": side, "size": float(qty), "entryPrice": float(avg),
+            "stopLoss": 0.0, "takeProfit": 0.0, "leverage": float(lev), "unrealisedPnl": 0.0}
+        state = eng.load_state()
+        state["position"] = {
+            "side": side, "dir": 1 if side == "Buy" else -1, "stage": 1,
+            "qty": float(qty), "avg": float(avg), "leverage": float(lev),
+            "margin": round(float(qty) * float(avg) / float(lev), 4), "capital": 50.0,
+            "tp": None, "stop": None, "liq": None, "entry_bar": START,
+            "last_fill_bar": START, "opened_at": "2026-09-19T00:00:00+00:00",
+            "fills": [], "ai": {}, **over}
+        eng.save_state(state)
+        return state["position"]
 
 
 class TestIndicators(Base):
@@ -293,7 +341,7 @@ class TestOrderClient(Base):
 
 
 class TestEntry(Base):
-    def test_long_entry_margin_tp_and_no_stop(self):
+    def test_long_entry_margin_tp_and_cap_at_stage_one(self):
         eng = self.engine()
         candles = flat(120)
         rec = self.tick(eng, candles)
@@ -304,9 +352,11 @@ class TestEntry(Base):
         # 50달러 × 13% = 6.5 증거금 → 6.5×50/2000 = 0.1625 → 0.16개
         self.assertAlmostEqual(pos["qty"], 0.16)
         self.assertAlmostEqual(pos["margin"], 6.4, places=2)
-        # 익절 = 평단 +0.2% (증거금 +10%)
+        # 익절 = 평단 +0.2% (증거금 +10%) — 기본은 전량 익절(분할 꺼짐)
         self.assertAlmostEqual(pos["tp"], 2004.0, places=2)
-        self.assertIsNone(pos["stop"])                      # 1~3차에는 손절 없음
+        # 1차는 증거금 13% — 자본 15% 손실(1953)이 추정 청산가(1967.6)보다 멀어 거래소 STOP을 걸 수 없다
+        self.assertIsNone(pos["stop"])
+        self.assertIsNone(pos.get("stop_kind"))
         self.assertEqual(eng.load_state()["day"]["entries"], 1)
         self.assertEqual(eng.killswitch.state["trades"], 0)  # 아직 청산 없음
 
@@ -423,7 +473,7 @@ class TestDcaStages(Base):
         return candles
 
     def test_force_stage2_at_minus_40_margin(self):
-        eng = self.engine()
+        eng = self.engine(self.cfg(max_loss_pct=0.0))      # 차수 규칙 자체를 본다(손실 상한은 따로 시험)
         candles = self.open_long(eng)
         candles = candles + bars([1984.0], start=START + 120 * TF)   # -0.8% → 증거금 -40%
         rec = self.tick(eng, candles)
@@ -471,7 +521,7 @@ class TestDcaStages(Base):
             self.assertIn("대기", " ".join(rec2["events"]))
 
     def test_full_path_to_stage4_and_auto_stop(self):
-        eng = self.engine()
+        eng = self.engine(self.cfg(max_loss_pct=0.0))
         candles = self.open_long(eng)
         for i, price in enumerate((1984.0, 1968.0, 1950.0)):
             candles = candles + bars([price], start=START + (120 + i) * TF)
@@ -493,7 +543,7 @@ class TestDcaStages(Base):
         self.assertLess(pos["margin"], 50.0)
 
     def test_reserve_lev_pct_reduces_stage4(self):
-        eng = self.engine(self.cfg(reserve_lev_pct=0.48))
+        eng = self.engine(self.cfg(reserve_lev_pct=0.48, max_loss_pct=0.0))
         candles = self.open_long(eng)
         for i, price in enumerate((1984.0, 1968.0, 1950.0)):
             candles = candles + bars([price], start=START + (120 + i) * TF)
@@ -504,13 +554,13 @@ class TestDcaStages(Base):
         self.assertLess(pos["margin"], 45.0)
 
     def test_stage4_when_stop_is_already_passed_closes_next_tick(self):
-        eng = self.engine()
+        eng = self.engine(self.cfg(max_loss_pct=0.0, sl_mode="pct", sl_pct=25.0))
         candles = self.open_long(eng)
-        for i, price in enumerate((1984.0, 1968.0, 1900.0)):
+        for i, price in enumerate((1984.0, 1968.0, 1950.0)):
             candles = candles + bars([price], start=START + (120 + i) * TF)
             self.tick(eng, candles)
         self.assertTrue(eng.load_state()["position"].get("force_close"))
-        candles = candles + bars([1895.0], start=START + 123 * TF)
+        candles = candles + bars([1952.0], start=START + 123 * TF)
         rec = self.tick(eng, candles)
         self.assertEqual(rec["action"], "CLOSE", rec["events"])
         self.assertIsNone(rec["position"])
@@ -519,10 +569,10 @@ class TestDcaStages(Base):
         self.assertEqual(trade["stage"], 4)
 
     def test_stage_margins_follow_table(self):
-        eng = self.engine()
+        eng = self.engine(self.cfg(max_loss_pct=0.0))
         candles = self.open_long(eng)
         seen = []
-        for i, price in enumerate((1984.0, 1968.0, 1940.0)):
+        for i, price in enumerate((1984.0, 1968.0, 1950.0)):
             candles = candles + bars([price], start=START + (120 + i) * TF)
             rec = self.tick(eng, candles)
             seen.append((rec["position"]["stage"], rec["position"]["margin"]))
@@ -550,8 +600,8 @@ class TestClose(Base):
         self.assertEqual(eng.killswitch.state["realized_pnl"], 0.64)
 
     def test_split_take_profit_then_second_target(self):
-        """기본값(분할 켜짐): +10%에서 절반만 익절하고 본절로 올린 뒤, +20%에서 나머지를 닫는다."""
-        eng = self.engine()
+        """--split-tp: +10%에서 절반만 익절하고 본절로 올린 뒤, +20%에서 나머지를 닫는다."""
+        eng = self.engine(self.cfg(split_tp=True))
         candles = flat(120, 2000.0)
         first = self.tick(eng, candles)
         self.assertEqual(first["action"], "OPEN", first["events"])
@@ -578,10 +628,10 @@ class TestClose(Base):
         self.assertAlmostEqual(trade["margin_pct"], 15.0, places=0)
 
     def test_stop_after_stage4_records_loss(self):
-        eng = self.engine()
+        eng = self.engine(self.cfg(max_loss_pct=0.0))
         candles = flat(120, 2000.0)
         self.tick(eng, candles)
-        for i, price in enumerate((1984.0, 1968.0, 1945.0)):
+        for i, price in enumerate((1984.0, 1968.0, 1950.0)):
             candles = candles + bars([price], start=START + (120 + i) * TF)
             self.tick(eng, candles)
         candles = candles + bars([1930.0], start=START + 123 * TF)
@@ -687,25 +737,6 @@ class TestPositionMonitor(Base):
                 raise AssertionError(f"예상하지 못한 요청: {method} {path}")
             return json.loads(json.dumps(self.responses[path]))
 
-
-    def seed(self, eng, *, symbol="ETHUSDT", side="Buy", qty=0.16, avg=2000.0, lev=50.0,
-             price=2000.0, **over):
-        """포지션이 열린 상태를 만든다(내 기록 + mock 거래소 장부)."""
-        eng.client.set_mock_price(symbol, price)
-        eng.client._mock_positions[symbol] = {
-            "symbol": symbol, "side": side, "size": float(qty), "entryPrice": float(avg),
-            "stopLoss": 0.0, "takeProfit": 0.0, "leverage": float(lev), "unrealisedPnl": 0.0}
-        state = eng.load_state()
-        state["position"] = {
-            "side": side, "dir": 1 if side == "Buy" else -1, "stage": 1,
-            "qty": float(qty), "avg": float(avg), "leverage": float(lev),
-            "margin": round(float(qty) * float(avg) / float(lev), 4), "capital": 50.0,
-            "tp": None, "stop": None, "liq": None, "entry_bar": START,
-            "last_fill_bar": START, "opened_at": "2026-09-19T00:00:00+00:00",
-            "fills": [], "ai": {}, **over}
-        eng.save_state(state)
-        return state["position"]
-
     def test_no_position_does_nothing(self):
         eng = self.engine()
         rec = eng.monitor_position(price=2004.0)
@@ -714,7 +745,7 @@ class TestPositionMonitor(Base):
         self.assertFalse(rec["delegate"])
 
     def test_first_target_splits_half_and_moves_stop_to_breakeven(self):
-        eng = self.engine()
+        eng = self.engine(self.cfg(split_tp=True))
         self.seed(eng)
         rec = eng.monitor_position(price=2004.0)          # 50배 → 증거금 +10%
         self.assertEqual(rec["action"], "TP1", rec["events"])
@@ -732,7 +763,7 @@ class TestPositionMonitor(Base):
         self.assertIn("1차 분할 익절", " ".join(rec["events"]))
 
     def test_second_target_closes_the_rest(self):
-        eng = self.engine()
+        eng = self.engine(self.cfg(split_tp=True))
         self.seed(eng)
         eng.monitor_position(price=2004.0)
         rec = eng.monitor_position(price=2008.0)
@@ -745,7 +776,7 @@ class TestPositionMonitor(Base):
         self.assertEqual(trade["tp_stage"], 1)
 
     def test_price_back_to_breakeven_closes_without_loss(self):
-        eng = self.engine()
+        eng = self.engine(self.cfg(split_tp=True))
         self.seed(eng)
         eng.monitor_position(price=2004.0)
         rec = eng.monitor_position(price=2000.0)          # 본절 아래로
@@ -756,7 +787,7 @@ class TestPositionMonitor(Base):
         self.assertLess(trade["pnl"], 0.96)
 
     def test_small_position_skips_split_and_takes_full_target(self):
-        eng = self.engine(self.cfg(symbol="BTCUSDT", force_entry="long"))
+        eng = self.engine(self.cfg(symbol="BTCUSDT", force_entry="long", split_tp=True))
         self.seed(eng, symbol="BTCUSDT", qty=0.001, avg=60_000.0, price=60_000.0)
         rec = eng.monitor_position(price=60_120.0)        # 50배 → 증거금 +10%
         self.assertEqual(rec["action"], "FALLBACK", rec["events"])
@@ -780,7 +811,7 @@ class TestPositionMonitor(Base):
             "/v5/position/trading-stop": {"retCode": 0, "result": {}},
         })
         client = DcaBybitClient(api_key="k", api_secret="s", env="demo", transport=transport)
-        eng = self.engine(client=client)
+        eng = self.engine(self.cfg(split_tp=True), client=client)
         state = eng.load_state()
         state["position"] = {"side": "Buy", "dir": 1, "stage": 1, "qty": 0.16, "avg": 2000.0,
                              "leverage": 50.0, "margin": 6.4, "capital": 50.0, "tp": None,
@@ -1027,8 +1058,10 @@ class TestStateAndCli(Base):
             code = main(["--status", "--mock", "--data-dir", self.dir])
         self.assertEqual(code, 0)
         out = buf.getvalue()
-        self.assertIn("EXPERIMENTAL RICH-STYLE", out)
+        self.assertIn("EXPERIMENTAL BOX-AI", out)
         self.assertIn("2차: 증거금 -25%", out)
+        self.assertIn("손실 상한: 판 자본(계좌)의 15%", out)
+        self.assertIn("익절: +10%에서 전량 익절", out)
         self.assertIn("모드 mock", out)
 
     def test_env_overrides_leverage_and_symbol(self):
@@ -1102,6 +1135,338 @@ class TestReplaySafety(Base):
             print_banner(eng)
         self.assertIn("NO REAL MONEY", buf.getvalue())
         self.assertIn("4차", buf.getvalue())
+
+
+class TestBoxEntry(Base):
+    """B안(타 AI 방식) — 1시간봉 박스 + 5분봉 RSI14·BB(20, 2.0σ)·EMA(20/50/200) + BULL/BEAR AI."""
+
+    def test_box_levels_and_position(self):
+        box = box_levels(h1_box(2200.0, 2000.0), 2100.0)
+        self.assertIsNotNone(box)
+        self.assertAlmostEqual(box["high"], 2200.0)
+        self.assertAlmostEqual(box["low"], 2000.0)
+        self.assertAlmostEqual(box["pos"], 0.5)
+        self.assertAlmostEqual(box["width_pct"], 10.0)
+        self.assertIsNone(box_levels(h1_box(2200.0, 2000.0, 5), 2100.0))    # 1시간봉이 모자라면 모름
+
+    def test_box_falls_back_to_5m_bars_when_1h_missing(self):
+        candles = flat(120, 2000.0)                       # 5분봉 10시간치
+        box = find_box(candles, [], 2000.0)
+        self.assertIsNotNone(box)
+        self.assertGreater(box["high"], box["low"])
+        self.assertIsNone(find_box(flat(10), [], 2000.0))
+
+    def test_box_bottom_oversold_is_long(self):
+        prices = [2200 - i * 1.6 for i in range(120)]
+        candles = bars(prices)
+        cand = box_direction(candles, h1_box(2200.0, prices[-1] - 1.0), prices[-1])
+        self.assertEqual(cand["decision"], "LONG")
+        self.assertGreaterEqual(cand["score"], 2)
+        self.assertIn("과매도", " ".join(cand["signals"]))
+        self.assertLess(cand["rsi14"], 30)
+
+    def test_box_breakdown_below_the_box_is_short(self):
+        prices = [2100 - i * 0.8 for i in range(120)]
+        candles = bars(prices)
+        cand = box_direction(candles, h1_box(2100.0, prices[-1] + 1.0), prices[-1])
+        self.assertEqual(cand["decision"], "SHORT")
+        self.assertIn("이탈", " ".join(cand["signals"]))
+
+    def test_box_breakout_with_ema_alignment_is_long(self):
+        prices = [2000 + i * 1.0 for i in range(120)]
+        candles = bars(prices)
+        cand = box_direction(candles, h1_box(prices[-1] - 1.0, 2000.0), prices[-1])
+        self.assertEqual(cand["decision"], "LONG")
+        self.assertIn("돌파", " ".join(cand["signals"]))
+
+    def test_flat_market_without_ai_is_hold(self):
+        candles = flat(120, 2000.0)
+        self.assertEqual(box_direction(candles, h1_box(2000.4, 1999.6), 2000.0)["decision"], "HOLD")
+
+    def test_engine_opens_long_at_box_bottom_without_ai(self):
+        prices = [2200 - i * 1.6 for i in range(120)]
+        candles = bars(prices)
+        eng = self.engine(self.cfg(force_entry="", entry_mode="tech"))
+        rec = eng.tick(candles=candles, candles_4h=candles,
+                       candles_1h=h1_box(2200.0, prices[-1] - 1.0), now_ms=now_after(candles))
+        self.assertEqual(rec["action"], "OPEN", rec["events"])
+        self.assertEqual(rec["position"]["side"], "Buy")
+        self.assertIn("B안 기술", " ".join(rec["events"]))
+        self.assertEqual(eng.load_state()["ai_last"]["mode"], "box_tech")
+
+    def test_box_ai_bull_bear_is_sent_and_recorded(self):
+        prices = [2200 - i * 1.6 for i in range(120)]
+        candles = bars(prices)
+        ai = FakeAI(decision="LONG", bull="2004 지지 유지", bear="EMA20<50", reason="하단 반등")
+        eng = self.engine(self.cfg(force_entry="", entry_mode="auto"))
+        eng.ai = ai
+        rec = eng.tick(candles=candles, candles_4h=candles,
+                       candles_1h=h1_box(2200.0, prices[-1] - 1.0), now_ms=now_after(candles))
+        self.assertEqual(rec["action"], "OPEN", rec["events"])
+        self.assertEqual(ai.calls, 1)
+        self.assertIn("1시간봉박스", ai.context)
+        self.assertIsNotNone(ai.context["5분봉"]["RSI14"])
+        self.assertTrue(ai.context["후보신호"])
+        self.assertEqual(ai.context["5분봉"]["EMA20"] is not None, True)
+        state = eng.load_state()
+        self.assertEqual(state["ai_last"]["bull"], "2004 지지 유지")
+        self.assertEqual(state["ai_last"]["bear"], "EMA20<50")
+        self.assertEqual(state["ai_last"]["decision"], "LONG")
+
+    def test_box_ai_short_opens_sell(self):
+        ai = FakeAI(decision="SHORT", bull="반등 각도 둔함", bear="박스 상단 저항", reason="상단 저항")
+        eng = self.engine(self.cfg(force_entry="", entry_mode="ai"))
+        eng.ai = ai
+        rec = self.tick(eng, flat(120, 2000.0))
+        self.assertEqual(rec["action"], "OPEN", rec["events"])
+        self.assertEqual(rec["position"]["side"], "Sell")
+
+    def test_box_ai_hold_blocks_entry(self):
+        ai = FakeAI(decision="HOLD", bull="하단 지지", bear="상단 저항", reason="우위 없음")
+        eng = self.engine(self.cfg(force_entry="", entry_mode="auto"))
+        eng.ai = ai
+        prices = [2200 - i * 1.6 for i in range(120)]
+        candles = bars(prices)
+        rec = eng.tick(candles=candles, candles_4h=candles,
+                       candles_1h=h1_box(2200.0, prices[-1] - 1.0), now_ms=now_after(candles))
+        self.assertEqual(rec["action"], "HOLD")
+        self.assertIsNone(rec["position"])
+
+    def test_box_ai_failure_falls_back_to_box_tech_score(self):
+        class BoomAI:
+            def describe(self):
+                return {"error": "no key"}
+
+            def decide(self, context, cfg):
+                raise RuntimeError("boom")
+
+        prices = [2200 - i * 1.6 for i in range(120)]
+        candles = bars(prices)
+        eng = self.engine(self.cfg(force_entry="", entry_mode="auto"))
+        eng.ai = BoomAI()
+        rec = eng.tick(candles=candles, candles_4h=candles,
+                       candles_1h=h1_box(2200.0, prices[-1] - 1.0), now_ms=now_after(candles))
+        self.assertEqual(rec["action"], "OPEN", rec["events"])
+        self.assertEqual(eng.load_state()["ai_last"]["mode"], "box_tech_fallback")
+
+    def test_parse_box_response(self):
+        ok = parse_box_response('```json\n{"bull":"b","bear":"c","decision":"SHORT","reason":"r"}\n```')
+        self.assertEqual(ok["decision"], "SHORT")
+        self.assertEqual(ok["bull"], "b")
+        self.assertEqual(ok["bear"], "c")
+        self.assertIsNone(ok["parse_error"])
+        bad = parse_box_response("그냥 문장")
+        self.assertEqual(bad["decision"], "HOLD")
+        self.assertTrue(bad["parse_error"])
+
+    def test_entry_decider_box_prompt_asks_bull_and_bear(self):
+        class Provider:
+            def __init__(self):
+                self.system = ""
+                self.user = ""
+
+            def complete(self, system, user):
+                self.system, self.user = system, user
+                return '{"bull":"b","bear":"c","decision":"LONG","reason":"r"}'
+
+        provider = Provider()
+        decider = EntryDecider(provider=provider, model="fake")
+        out = decider.decide({"종목": "ETHUSDT"}, self.cfg(force_entry=""))
+        self.assertIn("BULL", provider.system)
+        self.assertIn("BEAR", provider.system)
+        self.assertIn("ETHUSDT", provider.user)
+        self.assertEqual(out["decision"], "LONG")
+        self.assertEqual(out["bull"], "b")
+        self.assertIn("BULL", ENTRY_SYSTEM_BOX)
+
+    def test_box_context_contains_box_and_indicators(self):
+        prices = [2200 - i * 1.6 for i in range(120)]
+        candles = bars(prices)
+        box = box_levels(h1_box(2200.0, prices[-1] - 1.0), prices[-1])
+        ctx = build_box_context(candles, h1_box(2200.0, prices[-1] - 1.0), prices[-1], box)
+        self.assertAlmostEqual(ctx["1시간봉박스"]["상단"], 2200.0)
+        self.assertIsNotNone(ctx["5분봉"]["RSI14"])
+        self.assertIsNotNone(ctx["5분봉"]["볼린저20_2.0"])
+
+
+class TestDefaultTakeProfit(Base):
+    def test_default_is_full_margin_ten_percent(self):
+        eng = self.engine()
+        self.assertFalse(eng.cfg.split_tp)                      # 기본은 전량 익절(타 AI 방식)
+        candles = flat(120, 2000.0)
+        self.assertEqual(self.tick(eng, candles)["action"], "OPEN")
+        candles = candles + bars([2004.0], start=START + 120 * TF)
+        rec = self.tick(eng, candles)
+        self.assertEqual(rec["action"], "CLOSE", rec["events"])
+        trade = eng.load_state()["closed"][-1]
+        self.assertEqual(trade["reason"], "TARGET")
+        self.assertEqual(trade["tp_stage"], 0)                  # 분할 없음
+        self.assertAlmostEqual(trade["pnl"], 0.64, places=2)
+        self.assertAlmostEqual(trade["margin_pct"], 10.0, places=0)
+
+    def test_split_flag_keeps_two_step_take_profit(self):
+        eng = self.engine(self.cfg(split_tp=True))
+        candles = flat(120, 2000.0)
+        self.assertEqual(self.tick(eng, candles)["action"], "OPEN")
+        candles = candles + bars([2004.0], start=START + 120 * TF)
+        self.assertEqual(self.tick(eng, candles)["action"], "TP1")
+
+
+class TestLossCap(Base):
+    """손실 상한 — 4차 올인(-79%) 한 방을 막는 핵심 안전선."""
+
+    def open_long(self, eng):
+        candles = flat(120, 2000.0)
+        rec = self.tick(eng, candles)
+        self.assertEqual(rec["action"], "OPEN", rec["events"])
+        return candles
+
+    def test_cap_price_capital_and_margin_basis(self):
+        cap = loss_cap_price(1, 2000.0, 0.16, 50.0, 15.0, Decimal("0.01"))
+        self.assertAlmostEqual(float(cap), 1953.125, delta=0.02)     # 자본 50 × 15% = 7.5 ÷ 0.16
+        cap_short = loss_cap_price(-1, 2000.0, 0.16, 50.0, 15.0, Decimal("0.01"))
+        self.assertAlmostEqual(float(cap_short), 2046.875, delta=0.02)
+        # margin 기준 15% = 가격 0.3%(50배)
+        self.assertEqual(loss_cap_price(1, 2000.0, 0.16, 50.0, 15.0, Decimal("0.01"), "margin", 6.4),
+                         Decimal("1994.00"))
+        self.assertIsNone(loss_cap_price(1, 2000.0, 0.16, 0.0, 15.0, Decimal("0.01")))
+        self.assertIsNone(loss_cap_price(1, 2000.0, 0.16, 50.0, 0.0, Decimal("0.01")))
+
+    def test_cap_price_is_none_when_beyond_liquidation(self):
+        liq = liq_of(1, 2000.0, 50.0)["liq"]                    # 1967.6
+        # 자본 15% 손실(1953.13)은 청산가보다 멀다 — 1차에서는 걸 수 없다
+        self.assertIsNone(loss_cap_price(1, 2000.0, 0.16, 50.0, 15.0, Decimal("0.01"), liq=liq))
+        # 자본 45% 손실이면 청산가보다 안쪽 — 걸 수 있다(4차 평단·수량 기준)
+        cap45 = loss_cap_price(1, 1965.0, 1.24, 50.0, 45.0, Decimal("0.01"),
+                               liq=liq_of(1, 1965.0, 50.0)["liq"])
+        self.assertIsNotNone(cap45)
+        self.assertGreater(float(cap45), liq_of(1, 1965.0, 50.0)["liq"])
+
+    def test_stage_two_places_the_cap_stop_inside_liquidation(self):
+        eng = self.engine()
+        candles = self.open_long(eng)
+        candles = candles + bars([1984.0], start=START + 120 * TF)
+        rec = self.tick(eng, candles)
+        self.assertEqual(rec["action"], "ADD", rec["events"])
+        pos = rec["position"]
+        self.assertEqual(pos["stop_kind"], "max_loss")
+        self.assertGreater(pos["stop"], pos["liq"])              # 청산가보다 안쪽
+        self.assertAlmostEqual(eng.client.get_position("ETHUSDT")["stopLoss"], pos["stop"], places=2)
+
+    def test_stage_two_cap_is_fifteen_percent_of_round_capital(self):
+        eng = self.engine()
+        candles = self.open_long(eng)
+        candles = candles + bars([1984.0], start=START + 120 * TF)      # -40% → 2차
+        rec = self.tick(eng, candles)
+        self.assertEqual(rec["action"], "ADD", rec["events"])
+        pos = rec["position"]
+        self.assertEqual(pos["stage"], 2)
+        self.assertEqual(pos["stop_kind"], "max_loss")
+        self.assertAlmostEqual(pos["stop"], 1968.57, places=2)          # 7.5 ÷ 0.32
+        candles = candles + bars([1968.0], start=START + 121 * TF)
+        rec2 = self.tick(eng, candles)
+        self.assertEqual(rec2["action"], "CLOSE", rec2["events"])
+        trade = eng.load_state()["closed"][-1]
+        self.assertEqual(trade["reason"], "STOP")
+        self.assertEqual(trade["stop_kind"], "max_loss")
+        self.assertAlmostEqual(trade["pnl"], -7.50, places=1)           # 자본 50의 15%
+        self.assertLess(trade["margin_pct"], -40)                       # 증거금 %로는 크게 보인다
+        self.assertIn("손실 상한", " ".join(rec2["events"]))
+
+    def test_margin_basis_caps_at_fifteen_percent_of_margin(self):
+        eng = self.engine(self.cfg(max_loss_basis="margin", max_loss_pct=15.0))
+        self.open_long(eng)
+        pos = eng.load_state()["position"]
+        self.assertEqual(pos["stop_kind"], "max_loss")
+        self.assertAlmostEqual(pos["stop"], 1994.0, places=2)
+
+    def test_cap_off_keeps_original_no_stop_before_stage4(self):
+        eng = self.engine(self.cfg(max_loss_pct=0.0))
+        self.open_long(eng)
+        pos = eng.load_state()["position"]
+        self.assertIsNone(pos["stop"])
+        self.assertIsNone(pos.get("stop_kind"))
+
+    def test_monitor_closes_when_cap_is_hit(self):
+        eng = self.engine()
+        self.seed(eng, qty=0.32, avg=1992.0, price=1992.0)               # 2차 뒤
+        rec = eng.monitor_position(price=1968.0)
+        self.assertEqual(rec["action"], "CLOSE", rec["events"])
+        trade = eng.load_state()["closed"][-1]
+        self.assertEqual(trade["reason"], "STOP")
+        self.assertEqual(trade["stop_kind"], "max_loss")
+        self.assertLess(trade["pnl"], -7.4)
+
+    def test_mock_liquidation_is_recorded_when_cap_cannot_be_placed(self):
+        # 1차는 상한(자본 15%)이 청산가보다 멀어 STOP을 걸 수 없다 — 청산이 그 자리를 대신한다
+        eng = self.engine()
+        candles = self.open_long(eng)
+        candles = candles + bars([1967.0], start=START + 120 * TF)      # 추정 청산가 1967.6 아래
+        rec = self.tick(eng, candles)
+        self.assertEqual(rec["action"], "CLOSE", rec["events"])
+        trade = eng.load_state()["closed"][-1]
+        self.assertEqual(trade["reason"], "LIQUIDATION")
+        self.assertLess(trade["pnl"], -4.5)
+        self.assertGreater(trade["pnl"], -7.5)                          # 15% 상한 안(약 -10%)
+
+    def test_loose_cap_allows_the_full_ladder_then_caps(self):
+        # 상한을 45%로 올리면 3·4차까지 진행되고, 자본 45%에서 잘린다(-79%는 안 나온다)
+        eng = self.engine(self.cfg(max_loss_pct=45.0))
+        candles = self.open_long(eng)
+        for i, price in enumerate((1984.0, 1968.0, 1950.0)):
+            candles = candles + bars([price], start=START + (120 + i) * TF)
+            rec = self.tick(eng, candles)
+            self.assertEqual(rec["action"], "ADD", rec["events"])
+        pos = eng.load_state()["position"]
+        self.assertEqual(pos["stage"], 4)
+        self.assertEqual(pos["stop_kind"], "max_loss")
+        candles = candles + bars([1945.0], start=START + 123 * TF)
+        rec = self.tick(eng, candles)
+        self.assertEqual(rec["action"], "CLOSE", rec["events"])
+        trade = eng.load_state()["closed"][-1]
+        self.assertEqual(trade["reason"], "STOP")
+        self.assertAlmostEqual(trade["pnl"], -22.5, delta=1.0)          # 자본 50의 45%
+
+    def test_rules_view_reports_strategy_and_cap(self):
+        eng = self.engine()
+        rules = eng.load_state()["rules"]
+        self.assertEqual(rules["strategy"], "box")
+        self.assertFalse(rules["splitTp"]["on"])
+        self.assertEqual(rules["maxLoss"]["pct"], 15.0)
+        self.assertEqual(rules["maxLoss"]["basis"], "capital")
+        self.assertEqual(rules["box"]["lookback1h"], 24)
+        self.assertEqual(rules["box"]["bb"], [20, 2.0])
+        self.assertEqual(rules["box"]["ema"], [20, 50, 200])
+        self.assertIn("BULL", rules["box"]["ai"])
+
+    def test_validate_new_settings(self):
+        for bad in (dict(strategy="box2"), dict(max_loss_pct=95), dict(max_loss_pct=-1),
+                    dict(max_loss_basis="equity"), dict(box_lookback=1), dict(box_edge_pct=2)):
+            with self.assertRaises(ValueError):
+                validate_settings(DCAConfig(**bad))
+        validate_settings(DCAConfig(strategy="rich", max_loss_pct=0))
+
+
+class TestStrategySwitch(Base):
+    def test_rich_strategy_keeps_original_5m_4h_tech_filter(self):
+        eng = self.engine(self.cfg(strategy="rich", force_entry="", entry_mode="tech"))
+        rising = bars([2000 + i * 1.0 for i in range(120)])
+        rec = eng.tick(candles=rising, candles_4h=rising, now_ms=now_after(rising))
+        self.assertEqual(rec["action"], "OPEN", rec["events"])
+        self.assertIn("기술 필터 롱", " ".join(rec["events"]))
+        rules = eng.load_state()["rules"]
+        self.assertEqual(rules["strategy"], "rich")
+        self.assertIsNone(rules["box"])
+
+    def test_status_cli_shows_box_and_cap(self):
+        buf = StringIO()
+        with redirect_stdout(buf):
+            code = main(["--status", "--mock", "--data-dir", self.dir])
+        self.assertEqual(code, 0)
+        out = buf.getvalue()
+        self.assertIn("전략 box", out)
+        self.assertIn("손실 상한 15.0%(capital)", out)
+        self.assertIn("1시간봉 24봉 박스", out)
 
 
 if __name__ == "__main__":
