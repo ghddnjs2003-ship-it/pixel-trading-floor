@@ -342,8 +342,12 @@ class PromptV3Tests(unittest.TestCase):
     def test_v2_response_still_parses(self):
         out = parse_decision('{"loss_prob": 30, "decision": "PASS", "reason": "ok"}')
         self.assertEqual(out["decision"], "PASS")
-        self.assertEqual(out["verdict"], "ENTER")
+        self.assertNotIn("verdict", out)                  # v2 응답에 3단 판정을 붙이지 않는다
         self.assertEqual(parse_decision('{"decision":"block"}')["decision"], "REJECT")
+        # 문턱 표(sweep)가 예전처럼 다시 계산된다 — v2 판정은 고정 verdict에 묶이지 않는다
+        swing = parse_decision('{"loss_prob": 65, "decision": "PASS"}')
+        self.assertEqual(decide(swing, 60), "REJECT")
+        self.assertEqual(decide(swing, 70), "PASS")
 
     def test_review_uses_v3_prompt_and_cache_separates_versions(self):
         candles = candles_from(zigzag())

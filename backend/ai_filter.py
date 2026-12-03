@@ -241,17 +241,17 @@ def parse_decision(raw: str, threshold: float = 60.0) -> Dict:
     except (TypeError, ValueError):
         prob = None
     votes = parse_risk_votes(obj)
+    raw_verdict = obj.get("verdict")
+    has_verdict = isinstance(raw_verdict, str) and bool(raw_verdict.strip())
     verdict_raw = str(obj.get("verdict", obj.get("decision", obj.get("verdict3", ""))) or "").strip().upper()
-    verdict = VERDICT_ALIASES.get(verdict_raw)
+    verdict = VERDICT_ALIASES.get(verdict_raw) if has_verdict else None
     decision = decision_aliases(verdict_raw)
     if prob is not None:
         # 확률이 오면 확률을 기준으로 다시 접는다(같은 문턱·같은 규칙 = 재현 가능)
         decision = "REJECT" if prob >= threshold else "PASS"
     if decision is None and verdict is None:
         raise ValueError(f"decision 값이 PASS/REJECT가 아닙니다: {obj.get('decision')!r}")
-    if verdict is None and decision is not None:
-        verdict = "ENTER" if decision == "PASS" else "WATCH"
-    if verdict is not None:
+    if has_verdict and verdict is not None:
         if prob is not None and prob >= float(threshold):
             verdict = "WATCH"                       # 확률 문턱 → 관망
         if votes.get("판정수", 0) >= 2 and votes["보류수"] >= 2:
@@ -271,10 +271,10 @@ def parse_decision(raw: str, threshold: float = 60.0) -> Dict:
         "confidence": conf,
         "risk_flags": [str(f)[:60] for f in flags[:6]],
     }
-    if verdict is not None:
+    if has_verdict and verdict is not None:
         out["verdict"] = verdict
         out["size_fraction"] = VERDICT_FRACTION[verdict]
-    if votes.get("판정수"):
+    if has_verdict and votes.get("판정수"):
         out["risk_votes"] = votes
         if verdict == "WATCH" and votes["보류수"] >= 2 and (prob is None or prob < float(threshold)):
             out["reason"] = (out["reason"] + " [리스크 과반 보류 → WATCH]").strip()
