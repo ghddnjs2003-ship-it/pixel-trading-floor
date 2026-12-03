@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-03",
+  "date": "2026-12-04",
   "start_equity": 9839.09,
   "equity": 9839.09,
   "realized_pnl": 0.0,
@@ -11,5 +11,5 @@
   "trip_reason": "",
   "tripped_until": null,
   "manual_stop": false,
-  "last_update": "2026-12-03T17:30:28+09:00"
+  "last_update": "2026-12-04T04:00:20+09:00"
 }
