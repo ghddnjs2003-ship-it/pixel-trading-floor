@@ -33,7 +33,10 @@
     python -m backend.demo_ai_experiment --loop                  # 15분 봉 마감 +60초마다 · 1분 상태 줄
     python -m backend.demo_ai_experiment --status                # 계좌·포지션·최근 AI 판단·기록
     python -m backend.demo_ai_experiment --reset / --stop / --resume
+    python -m backend.demo_ai_experiment --prompt-version v3     # ENTER/WATCH/SMALL 3단 판정
+    python -m backend.demo_ai_experiment --mode delta --loop      # 1h 델타 규칙(EMA12/26 + 거래량 델타, 2ATR, 반대 크로스 청산)
     run_demo_ai_experiment.bat                                   # Windows 더블클릭(데모 기본)
+    run_demo_delta_experiment.bat                                # 델타 모드 더블클릭
 
 파일
     data/demo_ai_experiment_state.json        (mock이면 ...state.mock.json)
@@ -41,6 +44,14 @@
     data/demo_ai_experiment_killswitch.json   (mock이면 ...killswitch.mock.json)
     data/demo_ai_experiment_pause.txt         (--stop 표시)
     data/demo_ai_experiment_state*.json.lock  (동시 실행 방지)
+
+두 번째 모드 — 델타 1h 규칙(`--mode delta`, 2026-12-03)
+- AI 대신 `strategy.DeltaParams` 규칙이 진입·청산한다: EMA12/26 교차 + 6봉 거래량 델타 ±15%,
+  2ATR 손절, 반대 EMA 교차에서 다음 시가 청산. 거래소에는 안전 TP(기본 8R)를 함께 걸어 둔다.
+- 진입 전 `risk.size_scale`(ATR%가 평소의 1.5배면 위험 절반, 2배면 진입 금지)과
+  `risk.liquidation_guard`(청산가가 손절의 1.5배 안쪽이면 거부)를 통과해야 한다.
+- 기록은 `demo_ai_experiment_*delta*`로 따로 쌓인다(AI 모드 성적과 섬이지 않는다).
+- 1시간봉에서만 검증됐으므로 다른 시간봉은 설정 검증에서 거부한다(30m·4h는 아웃샘플에서 무너졌다).
 """
 
 from __future__ import annotations
@@ -58,12 +69,14 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from .backtest import INTERVAL_MS, load_candles
-from .bybit_client import (ENV_LABELS, SANDBOX_ENVS, BybitAPIError, BybitClient,
-                           BybitConfigError, BybitError, OrderRejected, risk_limits)
+from .bybit_client import (ENV_LABELS, MAX_LOSS_PCT, MIN_LOSS_PCT, SANDBOX_ENVS, BybitAPIError,
+                           BybitClient, BybitConfigError, BybitError, OrderRejected, risk_limits)
 from .config import get_provider_config, load_env_file
 from .providers import ProviderError, make_provider
-from .risk import KillSwitch, KillSwitchRules
-from .strategy import atr_series, cci_series, ema_series
+from .risk import (KillSwitch, KillSwitchRules, atr_pct_list, liquidation_guard, median_atr_pct,
+                   size_scale)
+from .strategy import (DeltaParams, atr_series, cci_series, ema_cross_delta_signals,
+                       ema_cross_series, ema_series)
 from .testnet_auto import RunLock
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -97,20 +110,35 @@ FORBIDDEN_PREFIXES = ("paper_", "testnet_auto", "ai_cache")
 
 @dataclass
 class ExperimentConfig:
-    """실험 설정. 손절·목표 배수는 AI가 고르고, 나머지 위험 한도는 여기서 잠근다."""
+    """실험 설정. 손절·목표 배수는 AI가 고르고, 나머지 위험 한도는 여기서 잠근다.
+
+    mode="delta"면 AI 판단 대신 1시간봉 델타 규칙(EMA12/26 + 거래량 델타, 2ATR, 반대 크로스 청산)으로
+    진입·청산한다. 그때는 interval=60이고 손절·목표를 AI가 고르지 않는다(프리셋 고정).
+    """
 
     symbol: str = "BTCUSDT"
-    interval: str = "15"             # "15" 또는 "30"(분)
+    mode: str = "ai"                 # ai(AI 자율) | delta(1h 델타 규칙)
+    interval: str = "15"             # "15"·"30"(AI) / "60"(델타)
     source: str = "auto"             # auto(okx→bitget) | okx | bitget
-    limit: int = 300                 # 받을 15·30분봉 수
+    limit: int = 300                 # 받을 15·30·60분봉 수
     four_hour_limit: int = 120       # 받을 4시간봉 수
     loss_pct: float = 3.0            # 1회 손실 예산(기준자본의 %) — 2~4만 허용
     leverage: float = 3.0            # 레버리지 — 1~3만 허용(실험 모드는 더 보수적으로)
     max_trades_per_day: int = 4      # 하루 최대 진입 횟수
     daily_loss_pct: float = 10.0     # 일일 손실 킬스위치(%)
-    max_hold_bars: int = 96          # 96봉(15분봉 24시간) 시간 청산 안전장치
+    max_hold_bars: int = 96          # 96봉(15분봉 24시간) 시간 청산 안전장치 — 0 = 없음
     time_exit: bool = True
     tick_sec: int = DEFAULT_TICK_SEC
+    prompt_version: str = "v2"        # AI 진입 프롬프트 — v2(기존) | v3(3단 판정·리스크 원칙)
+    # 델타 프리셋 (mode="delta")
+    delta_ema_fast: int = 12
+    delta_ema_slow: int = 26
+    delta_vol_len: int = 6
+    delta_vol_ratio: float = 0.15
+    delta_stop_atr: float = 2.0
+    delta_safety_tp_r: float = 8.0    # 거래소에 걸어 두는 안전 TP(실제 청산은 반대 크로스)
+    vol_sizing: bool = True           # 변동성 비중(평소의 1.5배 → 절반, 2배 → 진입 금지)
+    liq_guard: bool = True            # 진입 전 청산가까지 거리 검사
     data_dir: str = str(DATA)
     state_path: str = ""
     log_path: str = ""
@@ -130,10 +158,24 @@ def validate_settings(cfg: ExperimentConfig) -> None:
         raise ValueError(f"하루 최대 거래 수는 1~10회만 허용합니다: {cfg.max_trades_per_day}")
     if not (1.0 <= float(cfg.daily_loss_pct) <= 50.0):
         raise ValueError(f"일일 손실 킬스위치는 1~50%만 허용합니다: {cfg.daily_loss_pct}%")
-    if str(cfg.interval) not in ("15", "30"):
-        raise ValueError(f"시간봉은 15 또는 30분만 지원합니다: {cfg.interval}")
+    if str(cfg.mode) not in ("ai", "delta"):
+        raise ValueError(f"모드는 ai 또는 delta만 지원합니다: {cfg.mode}")
+    if str(cfg.mode) == "delta":
+        # 델타는 1h에서만 검증됐다(30m·4h는 아웃샘플에서 무너졌다) — 다른 봉으로 돌리지 않는다
+        if str(cfg.interval) != "60":
+            raise ValueError(f"델타 모드는 1시간봉(60)만 지원합니다: {cfg.interval}")
+        if not (1.0 <= float(cfg.delta_stop_atr) <= 5.0):
+            raise ValueError(f"델타 손절은 1~5 ATR만 허용합니다: {cfg.delta_stop_atr}")
+        if not (2.0 <= float(cfg.delta_safety_tp_r) <= 50.0):
+            raise ValueError(f"델타 안전 TP는 2~50R만 허용합니다: {cfg.delta_safety_tp_r}")
+        if not (0.0 <= float(cfg.delta_vol_ratio) <= 1.0):
+            raise ValueError(f"델타 거래량 기준은 0~1만 허용합니다: {cfg.delta_vol_ratio}")
+    elif str(cfg.interval) not in ("15", "30"):
+        raise ValueError(f"AI 모드 시간봉은 15 또는 30분만 지원합니다: {cfg.interval}")
     if not (0 <= int(cfg.max_hold_bars) <= 10000):
         raise ValueError(f"최대 보유 봉 수가 올바르지 않습니다: {cfg.max_hold_bars}")
+    if str(cfg.prompt_version) not in ("v2", "v3"):
+        raise ValueError(f"AI 프롬프트는 v2 또는 v3만 지원합니다: {cfg.prompt_version}")
 
 
 # ---------------------------------------------------------------------- 작은 도구
@@ -364,6 +406,16 @@ ENTRY_WORDS = {
     "HOLD": "HOLD", "WAIT": "HOLD", "NONE": "HOLD", "NO TRADE": "HOLD",
     "관망": "HOLD", "대기": "HOLD", "보류": "HOLD", "없음": "HOLD", "진입안함": "HOLD",
 }
+# ctx-v3(3단 수정 승인) — ENTER(진입) / SMALL(절반 위험) / WATCH(지켜봄). 방향은 side로 따로 받는다.
+ENTRY_VERDICT_WORDS = {
+    "ENTER": "ENTER", "PASS": "ENTER", "진입": "ENTER", "승인": "ENTER",
+    "SMALL": "SMALL", "소액": "SMALL", "절반": "SMALL", "조건부": "SMALL",
+    "WATCH": "WATCH", "HOLD": "WATCH", "WAIT": "WATCH", "관망": "WATCH", "보류": "WATCH",
+    "지켜봄": "WATCH", "대기": "WATCH", "NONE": "WATCH", "NO TRADE": "WATCH",
+    "LONG": "ENTER", "SHORT": "ENTER", "롱": "ENTER", "숏": "ENTER",   # 예전 형식도 받는다
+}
+VERDICT_SIZE = {"ENTER": 1.0, "SMALL": 0.5, "WATCH": 0.0}
+SIDE_WORDS = {"LONG": "LONG", "BUY": "LONG", "롱": "LONG", "SHORT": "SHORT", "SELL": "SHORT", "숏": "SHORT"}
 MANAGE_WORDS = {
     "HOLD": "HOLD", "KEEP": "HOLD", "유지": "HOLD", "보유": "HOLD", "관망": "HOLD",
     "CLOSE": "CLOSE", "EXIT": "CLOSE", "청산": "CLOSE", "종료": "CLOSE", "닫기": "CLOSE",
@@ -443,6 +495,61 @@ def parse_manage_response(raw: str) -> Dict:
     return {"decision": decision, "reason": reason, "parse_error": None}
 
 
+def parse_entry_response_v3(raw: str, cfg: Optional[ExperimentConfig] = None) -> Dict:
+    """진입 판단 응답(ctx-v3) → decision(LONG/SHORT/HOLD) · verdict(ENTER/WATCH/SMALL) · size_fraction.
+
+    - 방향은 `side`(LONG/SHORT)로 받는다. 예전처럼 decision에 LONG/SHORT를 써도 알아본다.
+    - **리스크 3인 중 둘 이상이 '보류'면 verdict를 WATCH로 강제**한다('수정 승인' = 관망).
+    - loss_prob이 60 이상이면 그것만으로 WATCH.
+    - 방향을 모르는 ENTER/SMALL은 진입하지 않는다(잘못 읽은 값으로 주문하지 않는다).
+    """
+    from .ai_filter import parse_risk_votes
+
+    cfg = cfg or ExperimentConfig()
+    base = {"stop_atr": float(DEFAULT_STOP_ATR), "target_r": float(DEFAULT_TARGET_R),
+            "reason": "", "parse_error": None, "clamped": False,
+            "verdict": "WATCH", "size_fraction": 0.0, "risk_votes": {}}
+    try:
+        obj = parse_json_object(raw)
+    except ValueError as exc:
+        return {**base, "decision": "HOLD", "reason": f"AI 응답을 읽지 못해 관망: {exc}",
+                "parse_error": str(exc)}
+    raw_word = str(obj.get("verdict", obj.get("decision", obj.get("action"))) or "").strip().upper()
+    verdict = ENTRY_VERDICT_WORDS.get(raw_word)
+    side = SIDE_WORDS.get(str(obj.get("side") or "").strip().upper()) or SIDE_WORDS.get(raw_word)
+    if verdict is None:
+        return {**base, "decision": "HOLD",
+                "reason": f"AI 판단을 알아보지 못해 관망(verdict={obj.get('verdict')!r})",
+                "parse_error": "알 수 없는 verdict"}
+    reason = str(obj.get("reason") or obj.get("이유") or "").strip()[:400] or "사유 없음"
+    votes = parse_risk_votes(obj)
+    try:
+        prob = None if obj.get("loss_prob") is None else float(obj.get("loss_prob"))
+    except (TypeError, ValueError):
+        prob = None
+    note = ""
+    if votes.get("판정수", 0) >= 2 and votes.get("보류수", 0) >= 2:
+        if verdict != "WATCH":
+            note = " [리스크 과반 보류 → WATCH]"
+        verdict = "WATCH"
+    elif prob is not None and prob >= 60:
+        if verdict != "WATCH":
+            note = f" [loss_prob {prob:g} → WATCH]"
+        verdict = "WATCH"
+    if verdict in ("ENTER", "SMALL") and side is None:
+        return {**base, "decision": "HOLD", "verdict": "WATCH", "size_fraction": 0.0,
+                "risk_votes": votes, "reason": reason + " [방향(side)이 없어 진입하지 않음]",
+                "parse_error": "side 없음"}
+    stop_atr, c1 = _clamp_num(obj.get("stop_atr", obj.get("stop")), MIN_STOP_ATR, MAX_STOP_ATR,
+                             DEFAULT_STOP_ATR)
+    target_r, c2 = _clamp_num(obj.get("target_r", obj.get("target")), MIN_TARGET_R, MAX_TARGET_R,
+                             DEFAULT_TARGET_R)
+    decision = "HOLD" if verdict == "WATCH" else side
+    return {"decision": decision, "verdict": verdict, "size_fraction": VERDICT_SIZE[verdict],
+            "risk_votes": votes, "stop_atr": stop_atr, "target_r": target_r,
+            "reason": (reason + note).strip(), "parse_error": None, "clamped": bool(c1 or c2)}
+
+
 ENTRY_SYSTEM = """당신은 바이비트 **데모 계좌**(모의 USDT, 실돈 아님)에서 {symbol} {tf_label}을 보는 실험용 자율 매매 판단자입니다.
 지금은 포지션이 없습니다. 새로 진입할지, 관망할지 스스로 정하세요.
 
@@ -474,6 +581,39 @@ MANAGE_SYSTEM = """당신은 바이비트 **데모 계좌**(모의 USDT, 실돈 
 - 출력은 JSON 객체 하나만: {{"decision":"HOLD"|"CLOSE","reason":"한국어 1~2문장"}}"""
 
 
+# ctx-v3 진입 지시문 — 코인 가이드북 ①⑦⑮㉔의 리스크 원칙 3개와 '수정 승인' 3단 판정.
+# 기존 ENTRY_SYSTEM(v2)은 그대로 두고, --prompt-v3로 명시했을 때만 이 지시문을 쓴다.
+ENTRY_SYSTEM_V3 = """당신은 바이비트 **데모 계좌**(모의 USDT, 실돈 아님)에서 {symbol} {tf_label}을 보는 실험용 자율 매매 판단자입니다.
+지금은 포지션이 없습니다. 새로 진입할지, 절반만 진입할지, 지켜볼지 스스로 정하세요.
+
+판단 기준
+1. 추세: {tf} EMA20/50 배열과 4시간봉 EMA50·최근 흐름이 같은 방향인지.
+2. 위치: BSL/SSL(직전 20봉 고세)·20봉 범위 안 현재 위치. 극단 추격은 피합니다.
+3. 모멘텀·소진: RSI14·CCI20·볼린저 %B·볼린저 폭·연속봉.
+4. 변동성 비중(새 원칙): ATR%가 평소(최근 20봉 중앙값)의 1.5배를 넘으면 같은 신호라도 **SMALL(절반 위험)**,
+   2배를 넘으면 **WATCH(진입하지 않음)**입니다.
+5. 역발상·대중 심리(새 원칙): 문맥에 '심리'(공포탐욕지수)가 있을 때만 쓰세요.
+   공포탐욕 20 미만의 롱 후보는 역발상 가점, 80 초과의 롱 후보는 추격 위험입니다(숏은 거울).
+   **값이 없으면 이 항목을 지어내지 마세요.**
+6. 처분효과 체크(새 원칙): '본전이면 빨리 정리하고 싶은 자리'(평단 근처 저항·지지)는 위험 신호입니다.
+   목표를 1R로 줄이고 싶은 유혹이 들면 진행 대신 WATCH 쪽으로 기우세요.
+
+3단 판정(verdict) — **수정 승인**
+- ENTER: 원래 위험(1회 손실 예산 전액)으로 진입합니다.
+- SMALL: 방향은 맞지만 위험이 커 **절반 위험**으로만 진입합니다.
+- WATCH: 진입하지 않고 지켜봅니다. 확신이 없으면 WATCH입니다.
+
+**리스크 3인 과반 보류(강제)**: risk_votes에 '목표경로'·'변동성'·'심리' 세 항목을 "진행" 또는 "보류"로 적습니다.
+둘 이상이 "보류"면 verdict는 반드시 WATCH입니다. 심리 값이 없으면 "해당없음"으로 적으세요.
+
+규칙
+- 방향(side)은 LONG 또는 SHORT, 진입할 때만 적습니다(WATCH면 비우거나 null).
+- 진입이면 stop_atr(손절 = ATR×배수, 1.5~3.0)와 target_r(목표 = 손절거리×배수, 1.5~3.0)을 함께 정합니다.
+- 사유는 한국어 1~2문장, 가격·지표 숫자를 인용해 구체적으로.
+- 뉴스·펀더멘털은 주어지지 않았으니 지어내지 마세요.
+- 출력은 JSON 객체 하나만: {{"verdict":"ENTER"|"SMALL"|"WATCH","side":"LONG"|"SHORT"|null,"stop_atr":2.0,"target_r":2.0,"loss_prob":0~100,"risk_votes":{{"목표경로":"진행"|"보류","변동성":"진행"|"보류","심리":"진행"|"보류"|"해당없음"}},"reason":"한국어 1~2문장"}}"""
+
+
 def render_entry_prompt(context: Dict) -> str:
     return ("아래 차트 문맥과 계좌 상태를 보고 지금 새 진입을 할지 판단하세요. "
             "JSON 하나만 출력합니다.\n" + json.dumps(context, ensure_ascii=False, separators=(",", ":")))
@@ -485,11 +625,15 @@ def render_manage_prompt(context: Dict) -> str:
 
 
 class AIDecider:
-    """LLM 호출 + 응답 해석. 실패는 HOLD로 접어 루프를 죽이지 않는다."""
+    """LLM 호출 + 응답 해석. 실패는 HOLD로 접어 루프를 죽이지 않는다.
 
-    def __init__(self, provider=None, model: str = ""):
+    prompt_version="v3"면 3단 판정(ENTER/WATCH/SMALL) 지시문과 해석을 쓴다. 기본은 v2(기존 동작).
+    """
+
+    def __init__(self, provider=None, model: str = "", prompt_version: str = "v2"):
         self.provider = provider
         self.model = model
+        self.prompt_version = str(prompt_version or "v2")
         self.calls = 0
         self.errors = 0
         self.last_error: Optional[str] = None
@@ -519,11 +663,18 @@ class AIDecider:
 
     def decide_entry(self, context: Dict, cfg: Optional[ExperimentConfig] = None) -> Dict:
         cfg = cfg or ExperimentConfig()
-        system = ENTRY_SYSTEM.format(symbol=cfg.symbol, tf_label=f"{cfg.interval}분봉",
-                                     tf=f"{cfg.interval}분")
+        version = cfg.prompt_version or self.prompt_version
+        if version == "v3":
+            system = ENTRY_SYSTEM_V3.format(symbol=cfg.symbol, tf_label=f"{cfg.interval}분봉",
+                                            tf=f"{cfg.interval}분")
+            parser = parse_entry_response_v3
+        else:
+            system = ENTRY_SYSTEM.format(symbol=cfg.symbol, tf_label=f"{cfg.interval}분봉",
+                                         tf=f"{cfg.interval}분")
+            parser = parse_entry_response
         try:
             raw = self._ask(system, render_entry_prompt(context))
-            result = parse_entry_response(raw, cfg)
+            result = parser(raw, cfg)
         except Exception as exc:                 # ProviderError·네트워크·응답 이상
             self.errors += 1
             self.last_error = str(exc)[:300]
@@ -531,6 +682,8 @@ class AIDecider:
                       "target_r": float(DEFAULT_TARGET_R),
                       "reason": f"AI 호출 실패로 관망: {self.last_error}",
                       "parse_error": None, "clamped": False, "error": self.last_error}
+            if version == "v3":
+                result.update({"verdict": "WATCH", "size_fraction": 0.0})
         result["model"] = self.describe().get("model")
         return result
 
@@ -588,9 +741,11 @@ class DemoAIExperiment:
     def _resolve_paths(self):
         base = Path(self.cfg.data_dir)
         suffix = ".mock" if self.mock else ""      # 드라이런 기록이 데모 계좌를 막지 않게
-        state = self.cfg.state_path or str(base / f"demo_ai_experiment_state{suffix}.json")
-        log = self.cfg.log_path or str(base / f"demo_ai_experiment_log{suffix}.jsonl")
-        ks = self.cfg.killswitch_path or str(base / f"demo_ai_experiment_killswitch{suffix}.json")
+        # 델타 실험은 AI 실험과 기록을 섞지 않는다(같은 계좌라도 성적을 따로 집계해야 한다)
+        mode_tag = ".delta" if str(self.cfg.mode) == "delta" else ""
+        state = self.cfg.state_path or str(base / f"demo_ai_experiment_state{mode_tag}{suffix}.json")
+        log = self.cfg.log_path or str(base / f"demo_ai_experiment_log{mode_tag}{suffix}.jsonl")
+        ks = self.cfg.killswitch_path or str(base / f"demo_ai_experiment_killswitch{mode_tag}{suffix}.json")
         pause = str(Path(state).with_name(Path(state).stem + "_pause.txt"))
         return state, log, ks, pause
 
@@ -604,6 +759,48 @@ class DemoAIExperiment:
                 raise ValueError(
                     f"{name}은(는) 기존 모의매매·테스트넷 오토 모드가 쓰는 파일입니다 — "
                     "데모 AI 실험은 demo_ai_experiment_* 파일만 씁니다")
+
+    # ------------------------------------------------------------------ 델타 규칙
+    def delta_params(self) -> DeltaParams:
+        """설정에서 델타 프리셋 – 1시간봉·EMA12/26·거래량 델타·2ATR·반대 크로스 청산."""
+        return DeltaParams(ema_fast=int(self.cfg.delta_ema_fast), ema_slow=int(self.cfg.delta_ema_slow),
+                           vol_len=int(self.cfg.delta_vol_len), vol_ratio=float(self.cfg.delta_vol_ratio),
+                           stop_atr=float(self.cfg.delta_stop_atr))
+
+    def delta_signal(self, bars: Sequence[Dict]) -> Optional[Dict]:
+        """마지막 확정 봉에서 델타 진입 신호가 섰는가 — 신호는 봉 마감에서 확정된다."""
+        if not bars:
+            return None
+        sigs = ema_cross_delta_signals(bars, self.delta_params())
+        if not sigs:
+            return None
+        last = sigs[-1]
+        return last if int(last["index"]) == len(bars) - 1 else None
+
+    def delta_exit_cross(self, bars: Sequence[Dict], side: str) -> bool:
+        """보유 방향과 반대인 EMA 교차가 마지막 확정 봉에 났는가 — 청산은 거래량 확인 없이."""
+        if not bars:
+            return False
+        crosses = ema_cross_series(bars, self.delta_params())
+        want = "SHORT" if str(side).lower() in ("buy", "long") else "LONG"
+        return crosses[-1] == want
+
+    def volatility_scale(self, bars: Sequence[Dict]) -> Dict:
+        """ATR%가 최근 20봉 중앙값의 몇 배인지 → 비중 계수(risk.size_scale)."""
+        atr = atr_series(bars, ATR_PERIOD)
+        pct = atr_pct_list(atr, [float(c["c"]) for c in bars])
+        ref = median_atr_pct(pct, 20)
+        info = size_scale(pct[-1] if pct else None, ref)
+        return {**info, "atr_pct": pct[-1] if pct else None, "ref_pct": ref}
+
+    @staticmethod
+    def scaled_loss_pct(loss_pct: float, scale: float) -> float:
+        """위험 스케일을 손실 예산에 적용 — 거래소 허용 범위(2~4%) 안으로 자른다.
+
+        3%의 절반은 1.5%지만 거래소·클라이언트 하한이 2%라 그보다 작게는 못 준다.
+        """
+        v = round(float(loss_pct) * float(scale), 2)
+        return max(float(MIN_LOSS_PCT), min(float(MAX_LOSS_PCT), v))
 
     # ------------------------------------------------------------------ 시세
     @property
@@ -664,12 +861,18 @@ class DemoAIExperiment:
                       "daily_loss_pct": self.cfg.daily_loss_pct,
                       "max_hold_bars": self.cfg.max_hold_bars, "env": self.mode,
                       "sandbox_only": True, "base_url": self.client.base_url,
+                      "strategy": str(self.cfg.mode), "prompt_version": self.cfg.prompt_version,
                       "stop_atr_range": [MIN_STOP_ATR, MAX_STOP_ATR],
-                      "target_r_range": [MIN_TARGET_R, MAX_TARGET_R]},
+                      "target_r_range": [MIN_TARGET_R, MAX_TARGET_R],
+                      **({"delta": self.delta_params().to_dict(),
+                          "delta_safety_tp_r": float(self.cfg.delta_safety_tp_r),
+                          "vol_sizing": bool(self.cfg.vol_sizing),
+                          "liq_guard": bool(self.cfg.liq_guard)} if str(self.cfg.mode) == "delta" else {})},
             "created_at": self.now().isoformat(timespec="seconds"), "updated_at": None,
             "scan_count": 0, "scan_bar": None,
             "position": None, "exchange_position": None, "closed": [],
             "equity": None, "stats": {}, "killswitch": {}, "last_scan": {}, "ai_last": None,
+            "strategy": str(self.cfg.mode),
             "day": {"date": self._today(), "entries": 0, "closes": 0},
             "last_exit_bar": None,
         }
@@ -766,6 +969,7 @@ class DemoAIExperiment:
             "stops": sum(1 for t in closed if t.get("reason") == "STOP"),
             "time_exits": sum(1 for t in closed if t.get("reason") == "TIME"),
             "ai_closes": sum(1 for t in closed if t.get("reason") == "AI_CLOSE"),
+            "cross_exits": sum(1 for t in closed if t.get("reason") == "CROSS"),
             "estimated_pnl": sum(1 for t in closed if t.get("pnl_source") not in (None, "exchange")),
             "last_trade_at": closed[-1].get("exit_time") if closed else None,
         }
@@ -851,7 +1055,23 @@ class DemoAIExperiment:
                 done, note = self._close_position(state, local, ex, account, reason="TIME")
                 action, blocked = ("CLOSE", True) if done else ("HOLD", True)
                 events.append(note)
-            if state.get("position") and not blocked:
+            if state.get("position") and not blocked and str(self.cfg.mode) == "delta":
+                # 델타 규칙 — 반대 EMA 교차가 난 봉이면 시장가 청산, 아니면 유지(손절·안전 TP는 거래소에)
+                pos = state["position"]
+                price = self._price_now(bars)
+                unreal = self._unrealized(price, pos)
+                view = {"방향": self._side_ko(pos["side"]), "평가R": unreal["r"] if unreal else None}
+                state["last_context"] = view
+                if self.delta_exit_cross(bars, pos["side"]):
+                    done, note = self._close_position(state, pos, ex, account, reason="CROSS")
+                    events.append(f"반대 크로스 청산: {note}")
+                    # 반대 크로스는 곧 반대 진입 신호의 자리다 — 같은 봉에서 반대쪽(거래량 확인된) 신호가
+                    # 서 있으면 다시 열 수 있게 막지 않는다(백테스트 프리셋의 즉시 전환과 같은 규칙).
+                    action, blocked = ("CLOSE", False) if done else ("HOLD", True)
+                else:
+                    events.append(f"델타 보유 {view['방향']} {pos['qty']}개 · 마지막 봉에 반대 크로스 없음 "
+                                  f"(평가 {view['평가R'] if view['평가R'] is not None else '-'}R)")
+            elif state.get("position") and not blocked:
                 price = self._price_now(bars)
                 ctx = build_context(bars, bars_4h, symbol=self.cfg.symbol,
                                     interval=self.cfg.interval, price=price)
@@ -910,28 +1130,37 @@ class DemoAIExperiment:
         else:
             state["exchange_position"] = None
 
-        # 2) 새 진입 — 포지션이 없을 때만, 가드 → AI → 주문
+        # 2) 새 진입 — 포지션이 없을 때만, 가드 → AI(또는 델타 규칙) → 주문
         if not state.get("position") and not blocked:
-            action, events, ai_result, order = self._try_entry(
+            act, events, ai_result, order = self._try_entry(
                 state, bars, bars_4h, account, last, events)
+            if not (action == "CLOSE" and act in ("HOLD", "SKIP")):
+                action = act          # 이번 스캔에 청산만 있었으면 청산으로 남긴다(관망으로 덮지 않는다)
         return finish(action, events, ai=ai_result, order=order, account=account)
 
     # ------------------------------------------------------------------ 진입
-    def _try_entry(self, state: Dict, bars: List[Dict], bars_4h: List[Dict], account: Dict,
-                   last: Dict, events: List[str]):
-        # 값싼 가드를 먼저 통과시킨다 — 막힌 스캔에서 AI 호출(무료 한도)을 낭비하지 않는다
+    def _entry_guards(self, state: Dict, last: Dict, events: List[str]) -> Optional[List[str]]:
+        """값싼 가드 — 막힌 스캔에서 AI 호출(무료 한도)을 낭비하지 않는다. 막혔으면 사유가 담긴 events."""
         if self.paused():
-            return "SKIP", events + ["수동 정지 중(--resume로 해제)"], None, None
+            return events + ["수동 정지 중(--resume로 해제)"]
         entry_ok = self.killswitch.allow_entry()
         if not entry_ok.get("ok"):
-            return "SKIP", events + [f"킬스위치: {entry_ok.get('reason')}"], None, None
+            return events + [f"킬스위치: {entry_ok.get('reason')}"]
         entries = int((state.get("day") or {}).get("entries") or 0)
         if entries >= int(self.cfg.max_trades_per_day):
-            return ("SKIP", events + [f"오늘 진입 {entries}회 — 하루 최대 "
-                                      f"{self.cfg.max_trades_per_day}회 도달"], None, None)
+            return events + [f"오늘 진입 {entries}회 — 하루 최대 {self.cfg.max_trades_per_day}회 도달"]
         last_exit = state.get("last_exit_bar")
         if last_exit is not None and int(last["t"]) <= int(last_exit):
-            return ("SKIP", events + ["방금 청산한 봉에서는 다시 진입하지 않습니다"], None, None)
+            return events + ["방금 청산한 봉에서는 다시 진입하지 않습니다"]
+        return None
+
+    def _try_entry(self, state: Dict, bars: List[Dict], bars_4h: List[Dict], account: Dict,
+                   last: Dict, events: List[str]):
+        blocked = self._entry_guards(state, last, events)
+        if blocked is not None:
+            return "SKIP", blocked, None, None
+        if str(self.cfg.mode) == "delta":
+            return self._try_entry_delta(state, bars, account, last, events)
 
         price = self._price_now(bars)
         ctx = build_context(bars, bars_4h, symbol=self.cfg.symbol, interval=self.cfg.interval,
@@ -955,14 +1184,18 @@ class DemoAIExperiment:
         dist = stop_atr * atr
         stop = price - dist if side == "LONG" else price + dist
         target = price + dist * target_r if side == "LONG" else price - dist * target_r
-        events.append(f"AI {side} 판단(stop {stop_atr:g}ATR · target {target_r:g}R): "
+        # ctx-v3의 SMALL(수정 승인) — 방향은 맞지만 위험이 커 절반 예산으로만 진입한다
+        fraction = float(result.get("size_fraction", 1.0) or 1.0) if result.get("verdict") else 1.0
+        loss_pct = self.scaled_loss_pct(self.cfg.loss_pct, fraction) if fraction < 1.0 else float(self.cfg.loss_pct)
+        events.append(f"AI {side} 판단(stop {stop_atr:g}ATR · target {target_r:g}R · "
+                      f"{'SMALL ' if fraction < 1.0 else ''}손실예산 {loss_pct:g}%): "
                       f"{result.get('reason')}")
 
         word = "Buy" if side == "LONG" else "Sell"
         try:
             order = self.client.place_market_order(
                 self.cfg.symbol, word, stop_loss=stop, take_profit=target, entry_price=price,
-                loss_pct=self.cfg.loss_pct, leverage=self.cfg.leverage, balance=float(account.get("equity") or 0.0))
+                loss_pct=loss_pct, leverage=self.cfg.leverage, balance=float(account.get("equity") or 0.0))
         except OrderRejected as exc:
             return "SKIP", events + [f"주문 거부: {exc}"], result, None
         except (ValueError, BybitConfigError) as exc:
@@ -972,11 +1205,72 @@ class DemoAIExperiment:
                                        "않고 다음 스캔에서 거래소 포지션으로 확인합니다"], result, None)
 
         state["position"] = self._position_from_order(order, result, last, atr)
-        state["day"]["entries"] = entries + 1
+        state["position"]["loss_pct_used"] = loss_pct
+        state["position"]["size_fraction"] = fraction
+        state["day"]["entries"] = int((state.get("day") or {}).get("entries") or 0) + 1
         pos = state["position"]
         events.append(
             f"{ENV_LABELS[self.env]} {'롱' if side == 'LONG' else '숏'} 진입 {pos['qty']}개 @ "
             f"{float(pos['entry']):,.2f} · 손절 {float(pos['stop']):,.2f} · 목표 "
+            f"{float(pos['target']):,.2f} · 예상손실 ${float(pos['risk_usd'] or 0):.2f} · "
+            f"레버리지 {float(pos['leverage'] or 0):g}배 · 주문 {pos['order_id']}")
+        return "OPEN", events, result, order
+
+    def _try_entry_delta(self, state: Dict, bars: List[Dict], account: Dict, last: Dict,
+                         events: List[str]):
+        """1h 델타 프리셋 진입 — AI 판단 없이 규칙이 방향을 정한다."""
+        sig = self.delta_signal(bars)
+        if sig is None:
+            return "HOLD", events + ["델타 신호 없음 — 관망"], None, None
+        price = self._price_now(bars)
+        atr = float(sig["atr"])
+        if atr <= 0 or price <= 0:
+            return "SKIP", events + ["ATR·가격이 없어 진입할 수 없음"], None, None
+        side = sig["side"]
+        vol = (self.volatility_scale(bars) if self.cfg.vol_sizing else
+               {"scale": 1.0, "blocked": False, "reason": "변동성 비중 끔", "ratio": None})
+        if vol.get("blocked"):
+            return "SKIP", events + [f"변동성 비중: {vol['reason']}"], sig, None
+        loss_pct = self.scaled_loss_pct(self.cfg.loss_pct, vol.get("scale", 1.0))
+        dist = float(self.cfg.delta_stop_atr) * atr
+        stop = price - dist if side == "LONG" else price + dist
+        target = (price + dist * float(self.cfg.delta_safety_tp_r) if side == "LONG"
+                  else price - dist * float(self.cfg.delta_safety_tp_r))
+        guard = liquidation_guard(price, side, stop, leverage=self.cfg.leverage, atr=atr)
+        if self.cfg.liq_guard and not guard.get("ok"):
+            return "SKIP", events + [f"청산 거리 검사: {guard.get('reason')}"], sig, None
+        events.append(f"델타 {side} 신호: {sig['reasons'][0]} · 비중 {vol.get('scale', 1):g}"
+                      f"({vol.get('reason')}) · 손실예산 {loss_pct:g}%")
+
+        word = "Buy" if side == "LONG" else "Sell"
+        try:
+            order = self.client.place_market_order(
+                self.cfg.symbol, word, stop_loss=stop, take_profit=target, entry_price=price,
+                loss_pct=loss_pct, leverage=self.cfg.leverage, balance=float(account.get("equity") or 0.0))
+        except OrderRejected as exc:
+            return "SKIP", events + [f"주문 거부: {exc}"], sig, None
+        except (ValueError, BybitConfigError) as exc:
+            return "SKIP", events + [f"주문 규칙 위반: {exc}"], sig, None
+        except BybitAPIError as exc:
+            return ("ERROR", events + [f"주문 전송 오류({exc}) — 결과 불확실: 같은 스캔에서 다시 보내지 "
+                                       "않고 다음 스캔에서 거래소 포지션으로 확인합니다"], sig, None)
+
+        result = {"decision": side, "stop_atr": float(self.cfg.delta_stop_atr),
+                  "target_r": float(self.cfg.delta_safety_tp_r),
+                  "reason": sig.get("reasons", [""])[0], "model": "delta-rule",
+                  "delta_ratio": sig.get("delta_ratio"), "verdict": "ENTER", "size_fraction": 1.0}
+        state["position"] = self._position_from_order(order, result, last, atr)
+        state["position"].update({"strategy": "delta", "risk_scale": vol.get("scale"),
+                                  "loss_pct_used": loss_pct, "delta_ratio": sig.get("delta_ratio"),
+                                  "exit_rule": "반대 EMA 교차",
+                                  "liq_price": guard.get("liq_price")})
+        state["day"]["entries"] = int((state.get("day") or {}).get("entries") or 0) + 1
+        state["ai_last"] = {"at": self.now().isoformat(timespec="seconds"), "mode": "entry",
+                            **self._ai_view(result)}
+        pos = state["position"]
+        events.append(
+            f"{ENV_LABELS[self.env]} 델타 {'롱' if side == 'LONG' else '숏'} 진입 {pos['qty']}개 @ "
+            f"{float(pos['entry']):,.2f} · 손절 {float(pos['stop']):,.2f} · 안전TP "
             f"{float(pos['target']):,.2f} · 예상손실 ${float(pos['risk_usd'] or 0):.2f} · "
             f"레버리지 {float(pos['leverage'] or 0):g}배 · 주문 {pos['order_id']}")
         return "OPEN", events, result, order
@@ -1067,7 +1361,7 @@ class DemoAIExperiment:
             pnl = pick.get("closedPnl")
             exit_price = pick.get("avgExitPrice")
             source = "exchange"
-            reason = reason_hint if reason_hint in ("AI_CLOSE", "TIME") else self._infer_reason(pos, exit_price)
+            reason = reason_hint if reason_hint in ("AI_CLOSE", "TIME", "CROSS") else self._infer_reason(pos, exit_price)
         elif estimate_pnl is not None:
             pnl = round(float(estimate_pnl), 4)
             source = estimate_source
@@ -1276,8 +1570,9 @@ class DemoAIExperiment:
     def _ai_view(result: Optional[Dict]) -> Dict:
         if not result:
             return {}
-        return {k: result.get(k) for k in ("decision", "stop_atr", "target_r", "reason",
-                                           "model", "parse_error", "error") if result.get(k) is not None}
+        return {k: result.get(k) for k in ("decision", "verdict", "size_fraction", "stop_atr", "target_r",
+                                          "reason", "model", "parse_error", "error")
+                if result.get(k) is not None}
 
     @staticmethod
     def _closed_bars(bars: Sequence[Dict], step_ms: int, now_ms: int) -> List[Dict]:
@@ -1293,7 +1588,10 @@ class DemoAIExperiment:
         self._roll_day(state)
         state["scan_bar"] = int(last["t"])
         if action == "CLOSE":
-            state["last_exit_bar"] = int(last["t"])   # 이 봉에서는 다시 열지 않는다
+            last_reason = ((state.get("closed") or [{}])[-1] or {}).get("reason")
+            # 델타의 반대 크로스는 다음 봉 시가에 반대 포지션으로 갈아타는 신호다 — 같은 봉 재진입을 막지 않는다
+            if not (str(self.cfg.mode) == "delta" and last_reason == "CROSS"):
+                state["last_exit_bar"] = int(last["t"])   # 이 봉에서는 다시 열지 않는다
         state["scan_count"] = int(state.get("scan_count") or 0) + 1
         if account and account.get("equity") is not None:
             state["equity"] = round(float(account["equity"]), 2)
@@ -1403,7 +1701,10 @@ def format_live_line(*, now_ms: int, symbol: str, price: Optional[float], state:
 
 
 def print_banner(engine: DemoAIExperiment) -> None:
-    print("[demo-ai] EXPERIMENTAL AI AUTONOMOUS MODE (Bybit Sandbox ONLY · NO REAL MONEY)", flush=True)
+    if str(engine.cfg.mode) == "delta":
+        print("[demo-ai] EXPERIMENTAL DELTA RULE MODE (Bybit Sandbox ONLY · NO REAL MONEY)", flush=True)
+    else:
+        print("[demo-ai] EXPERIMENTAL AI AUTONOMOUS MODE (Bybit Sandbox ONLY · NO REAL MONEY)", flush=True)
     if engine.mock:
         print("[demo-ai] 모드: mock — 키가 없거나 --mock입니다. 실제 주문은 나가지 않습니다.", flush=True)
     elif engine.env == "demo":
@@ -1414,9 +1715,20 @@ def print_banner(engine: DemoAIExperiment) -> None:
     print(f"[demo-ai] 안전 규칙: 최대 시드 ${lim['maxSeedUsd']:g} · 1회 손실 {engine.cfg.loss_pct:g}% · "
           f"레버리지 ≤ {engine.cfg.leverage:g}배 · 하루 {engine.cfg.max_trades_per_day}회 진입 · "
           f"일일 손실 {engine.cfg.daily_loss_pct:g}% 킬스위치 · 메인넷 차단", flush=True)
-    print(f"[demo-ai] 판단: {engine.cfg.interval}분봉 마감 +{BAR_DELAY_SEC}초마다 AI가 진입·유지·청산 결정 · "
-          f"최대 보유 {engine.cfg.max_hold_bars}봉 · {engine.cfg.tick_sec}초마다 상태 한 줄", flush=True)
-    print(f"[demo-ai] AI: {engine.ai.describe() if hasattr(engine.ai, 'describe') else '준비됨'}", flush=True)
+    if str(engine.cfg.mode) == "delta":
+        p = engine.delta_params()
+        print(f"[demo-ai] 전략: 델타 1h 규칙 — EMA{p.ema_fast}/{p.ema_slow} 교차 + {p.vol_len}봉 델타 "
+              f"±{p.vol_ratio:g} · 손절 {p.stop_atr:g}ATR · 반대 크로스 청산 · 안전 TP "
+              f"{engine.cfg.delta_safety_tp_r:g}R · 변동성 비중 {'켬' if engine.cfg.vol_sizing else '끔'} · "
+              f"청산 거리 검사 {'켬' if engine.cfg.liq_guard else '끔'}", flush=True)
+        print(f"[demo-ai] 판단: {engine.cfg.interval}분봉 마감 +{BAR_DELAY_SEC}초마다 규칙이 진입·청산 결정 "
+              f"(AI 호출 없음) · 최대 보유 {engine.cfg.max_hold_bars or '제한없음'}{'봉' if engine.cfg.max_hold_bars else ''} · "
+              f"{engine.cfg.tick_sec}초마다 상태 한 줄", flush=True)
+    else:
+        print(f"[demo-ai] 판단: {engine.cfg.interval}분봉 마감 +{BAR_DELAY_SEC}초마다 AI가 진입·유지·청산 결정 "
+              f"(프롬프트 {engine.cfg.prompt_version}) · 최대 보유 {engine.cfg.max_hold_bars}봉 · "
+              f"{engine.cfg.tick_sec}초마다 상태 한 줄", flush=True)
+        print(f"[demo-ai] AI: {engine.ai.describe() if hasattr(engine.ai, 'describe') else '준비됨'}", flush=True)
     print(f"[demo-ai] 기록: {engine.state_path} (모의매매·테스트넷 오토 모드 기록과 분리)", flush=True)
 
 
@@ -1444,7 +1756,9 @@ def print_status(engine: DemoAIExperiment) -> None:
     print(f"[demo-ai] 모드 {status['mode']}" + (f"({label})" if label else "") +
           f" · {status['symbol']} · 주소 {status['client']['baseUrl']}", flush=True)
     print(f"        진입 {('정지(--resume로 해제)' if engine.paused() else '허용')} · "
-          f"AI {status.get('ai')}", flush=True)
+          + (f"전략 델타 1h(EMA{engine.cfg.delta_ema_fast}/{engine.cfg.delta_ema_slow} · "
+             f"{engine.cfg.delta_stop_atr:g}ATR · 반대 크로스 청산)"
+             if str(engine.cfg.mode) == "delta" else f"AI {status.get('ai')}"), flush=True)
     if status.get("account_error"):
         print(f"        계좌 조회 실패: {status['account_error']}", flush=True)
     else:
@@ -1462,7 +1776,7 @@ def print_status(engine: DemoAIExperiment) -> None:
           flush=True)
     ai_last = state.get("ai_last") or {}
     if ai_last:
-        print(f"        최근 AI {ai_last.get('decision')} · {ai_last.get('reason')}", flush=True)
+        print(f"        최근 판단 {ai_last.get('decision')} · {ai_last.get('reason')}", flush=True)
     st = state["stats"]
     win = st.get("win_rate_pct")
     print(f"        누적 체결 {st.get('trades')}건 · 승률 {win if win is not None else '-'}% · "
@@ -1543,15 +1857,25 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--mock", action="store_true", help="키가 있어도 mock으로만 돈다(주문 없음)")
     ap.add_argument("--demo", action="store_true", help="바이비트 Demo Trading으로 돈다(기본)")
     ap.add_argument("--testnet", action="store_true", help="바이비트 테스트넷 계좌로 돈다")
-    ap.add_argument("--interval", default="15", choices=["15", "30"], help="판단 시간봉(기본 15분)")
+    ap.add_argument("--interval", default=None, choices=["15", "30", "60"],
+                    help="판단 시간봉(AI 기본 15분 · 델타는 60 고정)")
+    ap.add_argument("--mode", default="ai", choices=["ai", "delta"],
+                    help="ai(AI 자율 판단) | delta(1h 델타 규칙: EMA12/26 + 거래량 델타, 2ATR, 반대 크로스 청산)")
     ap.add_argument("--symbol", default="BTCUSDT")
     ap.add_argument("--source", default="auto", choices=["auto", "okx", "bitget"])
     ap.add_argument("--loss-pct", type=float, default=3.0, help="1회 손실 예산(2~4%%)")
     ap.add_argument("--leverage", type=float, default=3.0, help="레버리지(1~3배)")
     ap.add_argument("--max-trades", type=int, default=4, help="하루 최대 진입 횟수")
     ap.add_argument("--daily-loss-pct", type=float, default=10.0, help="일일 손실 킬스위치(%%)")
-    ap.add_argument("--max-hold-bars", type=int, default=96, help="시간 청산까지 최대 보유 봉")
+    ap.add_argument("--max-hold-bars", type=int, default=None,
+                    help="시간 청산까지 최대 보유 봉(기본: AI 96 · 델타 없음)")
     ap.add_argument("--no-time-exit", action="store_true", help="시간 청산을 쓰지 않는다")
+    ap.add_argument("--prompt-version", default="v2", choices=["v2", "v3"],
+                    help="AI 진입 프롬프트 — v2(기존) | v3(ENTER/WATCH/SMALL 3단·리스크 원칙)")
+    ap.add_argument("--delta-stop-atr", type=float, default=2.0, help="델타 손절(ATR 배수, 기본 2)")
+    ap.add_argument("--delta-safety-tp-r", type=float, default=8.0, help="델타 안전 TP(R 배수, 기본 8)")
+    ap.add_argument("--no-vol-sizing", action="store_true", help="델타 모드의 변동성 비중을 끈다")
+    ap.add_argument("--no-liq-guard", action="store_true", help="진입 전 청산 거리 검사를 끈다")
     ap.add_argument("--tick-sec", type=int, default=DEFAULT_TICK_SEC, help="상태 한 줄 간격(초)")
     ap.add_argument("--model", default="", help="AI 모델 덮어쓰기(기본은 .env)")
     ap.add_argument("--state", default=None, help="상태 파일 경로(시험용)")
@@ -1568,10 +1892,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print("[demo-ai] --demo와 --testnet을 같이 쓸 수 없습니다.", flush=True)
         return 2
     env = "testnet" if args.testnet else "demo"
-    cfg = ExperimentConfig(symbol=str(args.symbol).upper(), interval=str(args.interval),
+    mode = str(args.mode)
+    interval = str(args.interval or ("60" if mode == "delta" else "15"))
+    max_hold = args.max_hold_bars if args.max_hold_bars is not None else (0 if mode == "delta" else 96)
+    cfg = ExperimentConfig(symbol=str(args.symbol).upper(), mode=mode, interval=interval,
                            source=args.source, loss_pct=args.loss_pct, leverage=args.leverage,
                            max_trades_per_day=args.max_trades, daily_loss_pct=args.daily_loss_pct,
-                           max_hold_bars=args.max_hold_bars, time_exit=not args.no_time_exit,
+                           max_hold_bars=max_hold, time_exit=not args.no_time_exit,
+                           prompt_version=str(args.prompt_version),
+                           delta_stop_atr=args.delta_stop_atr,
+                           delta_safety_tp_r=args.delta_safety_tp_r,
+                           vol_sizing=not args.no_vol_sizing, liq_guard=not args.no_liq_guard,
                            tick_sec=max(5, int(args.tick_sec)),
                            state_path=args.state or "", log_path=args.log or "",
                            killswitch_path=args.killswitch or "")
@@ -1588,7 +1919,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 2
 
     try:
-        engine = DemoAIExperiment(cfg, client=client, ai=AIDecider(model=args.model))
+        engine = DemoAIExperiment(cfg, client=client, ai=AIDecider(model=args.model, prompt_version=cfg.prompt_version))
     except (BybitConfigError, ValueError) as exc:
         print(f"[demo-ai] 설정 오류: {exc}", flush=True)
         return 2

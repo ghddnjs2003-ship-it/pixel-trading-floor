@@ -292,6 +292,75 @@ class PromptTemplateTests(unittest.TestCase):
         self.assertEqual(hour.replace("1시간", "30분"), SYSTEM_PROMPT)
 
 
+class PromptV3Tests(unittest.TestCase):
+    """ctx-v3 — 리스크 원칙 3개(변동성 비중·역발상·처분효과)와 3단 판정.
+
+    v2 기본 경로는 글자 하나도 바뀌지 않아야 한다(30분 M1 후보1 검증 재현).
+    """
+
+    def test_v3_contains_new_principles_and_three_tier(self):
+        from backend.ai_filter import system_prompt
+        v3 = system_prompt("BTCUSDT", "1시간봉", "ctx-v3")
+        for word in ("변동성 비중", "역발상", "처분효과", "ENTER", "WATCH", "SMALL", "과반 보류"):
+            self.assertIn(word, v3)
+        self.assertIn("심리 값이 문맥에 없으면", v3)          # 없는 자료를 지어내지 않게 하는 문장
+        self.assertNotIn("{symbol}", v3)
+        self.assertEqual(system_prompt("BTCUSDT", "1시간봉", "ctx-v2"),
+                         system_prompt("BTCUSDT", "1시간봉"))
+
+    def test_verdict_small_maps_to_pass_half_size(self):
+        out = parse_decision(json.dumps({"loss_prob": 45, "verdict": "SMALL",
+                                         "risk_votes": {"목표경로": "진행", "변동성": "보류",
+                                                        "심리": "진행"}, "reason": "x"}))
+        self.assertEqual(out["decision"], "PASS")
+        self.assertEqual(out["verdict"], "SMALL")
+        self.assertEqual(out["size_fraction"], 0.5)
+
+    def test_two_of_three_hold_votes_force_watch(self):
+        out = parse_decision(json.dumps({"loss_prob": 40, "verdict": "ENTER",
+                                         "risk_votes": {"목표경로": "보류", "변동성": "보류",
+                                                        "심리": "진행"}, "reason": "x"}))
+        self.assertEqual(out["verdict"], "WATCH")
+        self.assertEqual(out["decision"], "REJECT")
+        self.assertEqual(out["size_fraction"], 0.0)
+        self.assertIn("과반 보류", out["reason"])
+        # 문턱을 다시 계산해도 강제 WATCH는 뒤집히지 않는다
+        self.assertEqual(decide(out, 10), "REJECT")
+
+    def test_missing_sentiment_vote_does_not_count(self):
+        out = parse_decision(json.dumps({"loss_prob": 40, "verdict": "ENTER",
+                                         "risk_votes": {"목표경로": "진행", "변동성": "보류",
+                                                        "심리": "해당없음"}}))
+        self.assertEqual(out["verdict"], "ENTER")
+        self.assertEqual(out["risk_votes"]["판정수"], 2)
+
+    def test_loss_prob_threshold_forces_watch(self):
+        out = parse_decision(json.dumps({"loss_prob": 75, "verdict": "ENTER", "reason": "x"}))
+        self.assertEqual(out["verdict"], "WATCH")
+        self.assertEqual(out["decision"], "REJECT")
+
+    def test_v2_response_still_parses(self):
+        out = parse_decision('{"loss_prob": 30, "decision": "PASS", "reason": "ok"}')
+        self.assertEqual(out["decision"], "PASS")
+        self.assertEqual(out["verdict"], "ENTER")
+        self.assertEqual(parse_decision('{"decision":"block"}')["decision"], "REJECT")
+
+    def test_review_uses_v3_prompt_and_cache_separates_versions(self):
+        candles = candles_from(zigzag())
+        sig = m1_signal(candles)
+        provider = FakeProvider(loss_prob=40, raw=json.dumps(
+            {"loss_prob": 40, "verdict": "ENTER", "reason": "x"}))
+        ai = AIFilter(FilterConfig(cache_path=None, prompt_version="ctx-v3"), provider=provider)
+        ai.review(sig, candles=candles)
+        self.assertIn("변동성 비중", provider.prompts[-1][0])
+        ai2 = AIFilter(FilterConfig(cache_path=None, prompt_version="ctx-v2"),
+                       provider=FakeProvider(loss_prob=40))
+        same_context = build_context(candles, sig, None, prepare_series(candles), ai2.cfg)
+        key2 = ai2.cache_key(same_context)
+        ai2.cfg.prompt_version = "ctx-v3"
+        self.assertNotEqual(ai2.cache_key(same_context), key2)
+
+
 class RandomControlTests(unittest.TestCase):
     def test_observed_above_random_gets_small_p(self):
         trades = [{"r": 4.0, "pnl": 40.0}] * 5 + [{"r": -1.0, "pnl": -10.0}] * 15

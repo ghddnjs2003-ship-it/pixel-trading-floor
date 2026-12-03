@@ -791,6 +791,265 @@ def _rvol(candles: Sequence[Dict], i: int, period: int = 20) -> Optional[float]:
     return candles[i].get("v", 0.0) / base
 
 
+# ----------------------------------------------------------------------------- 델타(EMA12/26 + 거래량 델타)
+#
+# 코인 가이드북 ㉓㉖㉙의 '거래량 델타'를 우리 규칙으로 옮긴 것. 2026-12-03 전수 분석에서
+# 234개 콘텐츠 중 유일하게 인샘플·아웃샘플을 모두 통과한 정량 규칙이다(2ATR 손절 IS 1.20 / OOS 1.21).
+# 원본은 하위 시간봉으로 봉을 쪼개 매수/매도 블록을 칠하지만, 그 소스는 확인할 수 없어
+# **봉 하나의 (종가-시가)/(고가-저가) × 거래량**을 매수 우세도 프록시로 쓴다(분석 스크립트와 같은 근사).
+#
+# 이 모듈은 v7(더블 S + MDS)과 **신호원·시간대가 다른 별도 전략**이다. v7의 Params·기본값·성적은
+# 건드리지 않는다. 신호는 i봉 마감에서 확정되고 진입은 i+1봉 시가(다른 신호와 같은 규칙).
+
+@dataclass
+class DeltaParams:
+    """1시간봉 델타 프리셋 — EMA 12/26 교차 + 거래량 델타 확인, 2 ATR 손절, 반대 크로스 청산."""
+
+    ema_fast: int = 12
+    ema_slow: int = 26
+    vol_len: int = 6                 # 델타를 합산할 봉 수
+    vol_ratio: float = 0.15           # 창 합산 델타 비율이 이 값을 넘어야 같은 방향으로 본다
+    atr_period: int = 14
+    stop_atr: float = 2.0             # 손절 = 진입가 ∓ 2 ATR (분석 재현값과 같은 프리셋)
+    timeframe_minutes: int = 60       # 이 프리셋이 쓰는 시간봉(30m·4h로 옮기면 무너진다)
+    allow_sides: Tuple[str, ...] = ("LONG", "SHORT")
+    exit_on_opposite_cross: bool = True
+
+    def to_dict(self) -> Dict:
+        return asdict(self)
+
+
+@dataclass
+class DeltaBacktestConfig:
+    """델타 전략 전용 체결 가정 — backtest.BacktestConfig와 같은 비용 규칙을 쓰되 모듈 순환을 피한다."""
+
+    initial_equity: float = 10_000.0
+    risk_pct: float = 1.0             # 거래당 계좌 리스크 %(복리)
+    fee_bps: float = 5.0              # 편도 수수료
+    slippage_bps: float = 2.0         # 편도 슬리피지
+    max_leverage: float = 5.0
+    max_bars: int = 0                 # 0 = 시간 청산 없음(프리셋 그대로)
+
+    def to_dict(self) -> Dict:
+        return asdict(self)
+
+
+def bar_delta(candle: Dict) -> float:
+    """봉 하나의 매수 우세도 = (종가-시가)/(고가-저가) × 거래량 (VSA식 분해의 근사)."""
+    rng = float(candle["h"]) - float(candle["l"])
+    if rng <= 0:
+        return 0.0
+    return (float(candle["c"]) - float(candle["o"])) / rng * float(candle.get("v", 0.0) or 0.0)
+
+
+def delta_series(candles: Sequence[Dict], vol_len: int = 6) -> List[Optional[float]]:
+    """봉별 '창 합산 거래량 델타 비율' — 최근 vol_len봉의 (매수우세도 합)/(거래량 합).
+
+    +에 가까울수록 매수 우세, −에 가까울수록 매도 우세다. 창이 차기 전은 None.
+    거래량이 0인 구간은 0.0(판단 근거 없음)으로 둔다 — 지어내지 않는다.
+    """
+    n = len(candles)
+    out: List[Optional[float]] = [None] * n
+    span = max(1, int(vol_len))
+    dv = [bar_delta(c) for c in candles]
+    for i in range(span - 1, n):
+        vol = sum(float(c.get("v", 0.0) or 0.0) for c in candles[i - span + 1:i + 1])
+        if vol <= 0:
+            out[i] = 0.0
+            continue
+        out[i] = sum(dv[i - span + 1:i + 1]) / vol
+    return out
+
+
+def ema_cross_series(candles: Sequence[Dict],
+                     params: Optional[DeltaParams] = None) -> List[Optional[str]]:
+    """봉별 EMA 교차 방향 — 'LONG'(상향) / 'SHORT'(하향) / None.
+
+    **청산은 이 원 교차로 한다.** 거래량 델타 확인은 진입에만 걸리므로, 확인 없이 지나간 반대
+    교차에서도 포지션은 닫는다(분석 재현과 같은 규칙). 걸러진 교차를 청산에 쓰지 않으면
+    같은 방향 신호가 연달아 나와 포지션이 훨씬 오래 남는다.
+    """
+    p = params or DeltaParams()
+    closes = [float(c["c"]) for c in candles]
+    fast = ema_series(closes, p.ema_fast)
+    slow = ema_series(closes, p.ema_slow)
+    out: List[Optional[str]] = [None] * len(candles)
+    for i in range(1, len(candles)):
+        if fast[i] is None or slow[i] is None or fast[i - 1] is None or slow[i - 1] is None:
+            continue
+        if fast[i] > slow[i] and fast[i - 1] <= slow[i - 1]:
+            out[i] = "LONG"
+        elif fast[i] < slow[i] and fast[i - 1] >= slow[i - 1]:
+            out[i] = "SHORT"
+    return out
+
+
+def ema_cross_delta_signals(candles: Sequence[Dict],
+                            params: Optional[DeltaParams] = None) -> List[Dict]:
+    """EMA 12/26 교차 + 거래량 델타 확인 신호.
+
+    - 롱: EMA12가 EMA26을 상향 돌파한 봉에서 창 합산 델타 비율 > +vol_ratio
+    - 숏: 하향 돌파한 봉에서 창 합산 델타 비율 < -vol_ratio
+    - 손절: 신호봉 종가 ∓ stop_atr × ATR14 (backtest.simulate가 실제 진입가 기준으로 다시 잡는다)
+    - 목표 없음 — 반대 크로스가 나온 봉의 **다음 봉 시가**에서 청산한다(프리셋).
+
+    반환 신호는 v7 엔진과 같은 모양(side/kind/index/time/entry/stop/atr/stop_atr/reasons)이라
+    기존 백테스트·시뮬레이터가 그대로 읽을 수 있다. 목표가 없으므로 rr은 None이다.
+    """
+    p = params or DeltaParams()
+    n = len(candles)
+    if n < max(p.ema_slow + 2, p.atr_period + 2, p.vol_len + 1):
+        return []
+    atr = atr_series(candles, p.atr_period)
+    ratio = delta_series(candles, p.vol_len)
+    crosses = ema_cross_series(candles, p)
+
+    signals: List[Dict] = []
+    for i in range(1, n):
+        a = atr[i]
+        cross = crosses[i]
+        if cross is None or a is None or not a > 0:
+            continue
+        cross_up = cross == "LONG"
+        r = ratio[i]
+        if r is None:
+            continue                            # 델타 창이 차기 전 — 판단하지 않는다
+        if cross_up and r <= p.vol_ratio:
+            continue                            # 양봉인데 매수 우세가 약함 → 가짜 돌파로 본다
+        if not cross_up and r >= -p.vol_ratio:
+            continue
+        side = "LONG" if cross_up else "SHORT"
+        if side not in p.allow_sides:
+            continue
+        c = candles[i]
+        entry = float(c["c"])
+        stop = entry - p.stop_atr * a if side == "LONG" else entry + p.stop_atr * a
+        signals.append({
+            "side": side, "kind": "DELTA", "label": "델타 " + ("롱" if side == "LONG" else "숏"),
+            "index": i, "time": c["t"], "entry": entry, "stop": stop, "target": None,
+            "rr": None, "risk": abs(entry - stop), "atr": a, "stop_atr": p.stop_atr,
+            "rvol": None, "grade": "A", "level": None, "zone": None,
+            "delta_ratio": round(r, 4),
+            "reasons": [f"EMA{p.ema_fast}/{p.ema_slow} " + ("상향" if cross_up else "하향") +
+                        f" 교차 · {p.vol_len}봉 델타 {r * 100:+.1f}%",
+                        f"손절 {stop:,.1f} ({p.stop_atr:g}ATR) · 반대 크로스 청산"],
+        })
+    return signals
+
+
+def backtest_delta(candles: Sequence[Dict], params: Optional[DeltaParams] = None,
+                   cfg: Optional[DeltaBacktestConfig] = None) -> Dict:
+    """델타 프리셋의 자체 체결 — 다음 봉 시가 진입 · 손절 우선 · 반대 크로스에서 다음 봉 시가 청산.
+
+    backtest.simulate는 '목표가 청산' 중심이라 반대 크로스 청산을 표현할 수 없다. 그래서 이 프리셋만의
+    체결을 여기서 돌린다(같은 비용 규칙: 편도 수수료·슬리피지, 1회 위험 risk_pct 복리).
+    """
+    p = params or DeltaParams()
+    c = cfg or DeltaBacktestConfig()
+    sig_by_index = {int(s["index"]): s for s in ema_cross_delta_signals(candles, p)}
+    cross_by_index = {i: side for i, side in enumerate(ema_cross_series(candles, p)) if side}
+    fee = c.fee_bps / 10_000.0
+    slip = c.slippage_bps / 10_000.0
+    equity = float(c.initial_equity)
+    peak = equity
+    max_dd = 0.0
+    pos: Optional[Dict] = None
+    trades: List[Dict] = []
+
+    def close(pos_: Dict, price: float, reason: str, bar_i: int) -> None:
+        nonlocal equity, peak, max_dd
+        sign = 1.0 if pos_["side"] == "LONG" else -1.0
+        fill = price * (1 - slip) if sign > 0 else price * (1 + slip)
+        gross = (fill - pos_["entry"]) * pos_["qty"] * sign
+        cost = (pos_["entry"] + fill) * pos_["qty"] * fee + price * pos_["qty"] * slip
+        pnl = gross - cost
+        r = pnl / pos_["risk_usd"] if pos_["risk_usd"] else 0.0
+        equity += pnl
+        peak = max(peak, equity)
+        max_dd = max(max_dd, (peak - equity) / peak * 100 if peak else 0.0)
+        trades.append({
+            "side": pos_["side"], "entry": round(pos_["entry"], 2), "exit": round(fill, 2),
+            "stop": round(pos_["stop"], 2), "entry_time": pos_["entry_time"],
+            "exit_time": candles[bar_i]["t"], "bars": bar_i - pos_["entry_bar"],
+            "reason": reason, "pnl": round(pnl, 2), "r": round(r, 3),
+            "stop_pct": round(pos_["risk_per_unit"] / pos_["entry"] * 100, 3),
+        })
+
+    def open_at(sig: Dict, bar_i: int) -> Optional[Dict]:
+        """신호봉 bar_i의 다음 봉 시가에 진입하는 포지션. (신호 → i+1 시가, 미래 봉 안 씀)"""
+        nxt = candles[bar_i + 1]
+        side = sig["side"]
+        entry = float(nxt["o"]) * (1 + slip) if side == "LONG" else float(nxt["o"]) * (1 - slip)
+        dist = p.stop_atr * float(sig["atr"])
+        if dist <= 0:
+            return None
+        stop = entry - dist if side == "LONG" else entry + dist
+        risk_usd = equity * c.risk_pct / 100.0
+        qty = risk_usd / dist
+        notional = qty * entry
+        if notional > equity * c.max_leverage:
+            qty = equity * c.max_leverage / entry
+            risk_usd = qty * dist
+        return {"side": side, "entry": entry, "stop": stop, "qty": qty, "risk_usd": risk_usd,
+                "risk_per_unit": dist, "entry_bar": bar_i + 1, "entry_time": int(nxt["t"])}
+
+    for i, bar in enumerate(candles):
+        if pos is not None:
+            side = pos["side"]
+            hit_stop = (bar["l"] <= pos["stop"]) if side == "LONG" else (bar["h"] >= pos["stop"])
+            gap = (bar["o"] <= pos["stop"]) if side == "LONG" else (bar["o"] >= pos["stop"])
+            flip = (p.exit_on_opposite_cross and i + 1 < len(candles)
+                    and cross_by_index.get(i) not in (None, side))
+            if hit_stop:
+                close(pos, float(bar["o"]) if gap else pos["stop"], "STOP_GAP" if gap else "STOP", i)
+                pos = None
+            elif flip:
+                # 반대 크로스 — 다음 봉 시가에 청산하고 같은 시가로 반대 포지션을 잡는다(프리셋)
+                close(pos, float(candles[i + 1]["o"]), "CROSS", i + 1)
+                pos = None
+            elif c.max_bars and (i - pos["entry_bar"]) >= int(c.max_bars):
+                close(pos, float(bar["c"]), "TIME", i)
+                pos = None
+            if pos is not None:
+                continue
+
+        sig = sig_by_index.get(i)
+        if sig is not None and i + 1 < len(candles):
+            pos = open_at(sig, i)
+
+    wins = [t for t in trades if t["pnl"] > 0]
+    losses = [t for t in trades if t["pnl"] < 0]
+    # PF는 R 합계로 낸다 — 수익금(USDT)으로 내면 복리로 커진 뒤의 거래가 가중돼 분석 재현값과 달라진다
+    gross_win = sum(t["r"] for t in trades if t["r"] > 0)
+    gross_loss = -sum(t["r"] for t in trades if t["r"] < 0)
+    streak = worst = 0
+    for t in trades:
+        streak = streak + 1 if t["pnl"] < 0 else 0
+        worst = max(worst, streak)
+    reasons: Dict[str, int] = {}
+    for t in trades:
+        reasons[t["reason"]] = reasons.get(t["reason"], 0) + 1
+    stats = {
+        "trades": len(trades),
+        "win_rate_pct": round(len(wins) / len(trades) * 100, 1) if trades else None,
+        "avg_r": round(sum(t["r"] for t in trades) / len(trades), 3) if trades else None,
+        "total_r": round(sum(t["r"] for t in trades), 1),
+        "profit_factor": round(gross_win / gross_loss, 2) if gross_loss > 0 else (
+            None if not wins else float("inf")),
+        "net_pct": round((equity - c.initial_equity) / c.initial_equity * 100, 1),
+        "max_drawdown_pct": round(max_dd, 1),
+        "max_losing_streak": worst,
+        "reasons": dict(sorted(reasons.items(), key=lambda kv: -kv[1])),
+        "open_trade": pos is not None,
+    }
+    return {"stats": stats, "trades": trades, "final_equity": round(equity, 2)}
+
+
+def delta_preset() -> Tuple[DeltaParams, DeltaBacktestConfig]:
+    """1h · 2ATR · 반대크로스 청산 — 분석 보고서의 채택 프리셋(그대로 재현되는 값)."""
+    return DeltaParams(), DeltaBacktestConfig()
+
+
 # ----------------------------------------------------------------------------- 공개 API
 
 def scan(candles: Sequence[Dict], params: Optional[Params] = None, start: int = 0,

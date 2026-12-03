@@ -103,6 +103,17 @@ TP/SL 동봉 · 메인넷 차단이며 기록은 `data/demo_ai_experiment_*`로�
 - 코드: `backend/demo_ai_experiment.py` · 테스트: `backend/test_demo_ai_experiment.py`
 - 안내: [`DEMO_AI_EXPERIMENT.md`](DEMO_AI_EXPERIMENT.md)
 
+### 델타 1h 규칙 모드 (`--mode delta`, 2026-12-03)
+
+코인 가이드북 전수 분석(234개 콘텐츠)에서 **유일하게 아웃샘플을 통과한 정량 규칙**을 데모에서 따로 검증합니다.
+AI를 부르지 않고 **1시간봉 EMA12/26 교차 + 6봉 거래량 델타(±15%)** 로 진입하고 **2 ATR 손절 · 반대 크로스 청산**입니다.
+진입 전 **변동성 비중**(ATR%가 평소의 1.5배면 위험 절반, 2배면 진입 금지)과 **청산가까지 거리** 검사를 통과해야 합니다.
+기록은 `data/demo_ai_experiment_*delta*`로 따로 쌓여 AI 모드 성적과 섞이지 않습니다.
+
+- 집 PC: `run_demo_delta_experiment.bat` 더블클릭(1시간 봉 마감 +60초 · 1분마다 상태 한 줄)
+- 코드: `backend/strategy.py`(`DeltaParams`·`delta_series`·`ema_cross_delta_signals`·`backtest_delta`) · `backend/risk.py`(`size_scale`·`liquidation_guard`)
+- 테스트: `backend/test_delta.py` · `backend/test_demo_delta.py` · `backend/test_risk_guard.py`
+
 ### 데모 전용 타 AI(B안) 박스 물타기(DCA) 실험 모드 (2026-12-03 업그레이드)
 
 리치 트레이딩 컨트롤러의 `dcaRules`·`followRules`를 바탕으로, 1차 진입을 **타 AI 에이전트 방식(B안)** 으로

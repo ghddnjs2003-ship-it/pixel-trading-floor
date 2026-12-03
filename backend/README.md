@@ -79,6 +79,13 @@ python -m backend.server                  # http://127.0.0.1:8765/index.html?eng
 **무엇을 받나** — `loss_prob`(목표 전에 손절로 끝날 확률 0~100)과 `{"decision":"PASS"|"REJECT","reason":"..."}`.
 문턱(기본 60) 이상이면 REJECT. 모델이 확률을 빼먹으면 decision을 그대로 쓴다(지어내지 않는다).
 
+**ctx-v3 지시문(2026-12-03, 선택)** — 30분 M1 검증을 건드리지 않으려고 **기본은 ctx-v2**다.
+`FilterConfig(prompt_version="ctx-v3")`(CLI `--prompt-version ctx-v3`)로 고르면 위 6개 기준에
+① 변동성 비중(ATR%가 평소의 1.5배면 SMALL·2배면 WATCH) ② 역발상·대중 심리(문맥에 `심리`가 있을 때만)
+③ 처분효과 방지(본전 청산 유혹 = 위험 신호)를 더하고, 판정을 `ENTER/WATCH/SMALL` 3단으로 낸다.
+**리스크 3인(목표경로·변동성·심리) 중 둘 이상이 '보류'면 WATCH를 강제**하고, 그 판정은 문턱 재계산으로도
+뒤집히지 않는다. 응답에 `decision`이 와도 v2와 똑같이 읽으므로 기존 호출부·캐시와 호환된다.
+
 **호출 관리** — 문맥 해시 캐시(`data/ai_cache.json`, git 무시) · 최소 간격 2초 · 429/503 백오프 ·
 실행 1회 호출 예산(`--max-calls`) · 실패 시 기본 '통과'(매매를 멈추지 않고 `error`로 남긴다).
 

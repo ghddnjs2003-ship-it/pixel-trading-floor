@@ -1,4 +1,5 @@
-"""킬스위치 — 실전 자동매매가 스스로 멈춰야 하는 조건을 한 곳에 모은 것.
+"""킬스위치 + 진입 전 리스크 계산 — 실전 자동매매가 스스로 멈춰야 하는 조건과, 주문 크기를 정하기 전에
+반드시 통과해야 하는 두 가지 검사(변동성 비중·청산까지 거리)를 한 곳에 모은 것.
 
 왜 필요한가
 - 룰 엔진(backend/strategy.py)은 신호를 낸다. 그러나 신호가 맞아도 계좌가 크게 다치면
@@ -11,6 +12,11 @@
 4) 급변 감지     — 최근 봉들이 volatility_pause_atr_pct% 넘게 움직이면 cooldown_minutes 동안 일시 중단
 5) 수동 정지     — 사용자가 멈추면 직접 풀기 전까지 진입 금지
 
+진입 전 계산(2026-12-03 추가 — 코인 가이드북 ⑦㉔·쇼츠 '청산까지 거리')
+- size_scale()      : ATR%가 최근 20봉 중앙값의 1.5배면 위험 절반, 2배면 진입하지 않는다
+- liquidation_guard(): 손절보다 청산가가 가까우면(= 예산을 다 잃기 전에 계좌가 사라지면) 진입하지 않는다
+  한도는 env(RISK_MIN_LIQ_GAP_MULT·RISK_MIN_LIQ_GAP_PCT·RISK_MMR)로 고정할 수 있다.
+
 상태
 - state_path(기본 backend/state/killswitch.json)에 남긴다. 날짜가 바뀌면(KST 기준) 자동 초기화.
 - 파일이 없거나 깨졌으면 새 상태로 시작하고 그 사실을 status()에 남긴다(조용히 초기화하지 않음).
@@ -22,7 +28,8 @@ import json
 import os
 from dataclasses import dataclass, asdict
 from datetime import datetime, timedelta, timezone
-from typing import Dict, Optional
+from statistics import median
+from typing import Dict, Optional, Sequence
 
 KST = timezone(timedelta(hours=9))
 
@@ -233,3 +240,127 @@ class KillSwitch:
             "entry": self.allow_entry(),
             "note": self.note,
         }
+
+
+# ---------------------------------------------------------------------- 변동성 비중
+
+SIZING_HALF_AT = 1.5          # ATR%가 중앙값의 1.5배면 위험을 절반으로
+SIZING_SKIP_AT = 2.0          # 2배면 진입하지 않는다
+SIZING_MIN_BARS = 3           # 중앙값을 낼 최소 표본
+
+
+def atr_pct_list(atr: Sequence[Optional[float]],
+                 closes: Sequence[Optional[float]]) -> list:
+    """ATR 시리즈와 종가 시리즈 → ATR%(=ATR/종가×100). 값이 모자란 자리는 None."""
+    out = []
+    for a, c in zip(atr or [], closes or []):
+        out.append(round(float(a) / float(c) * 100, 4) if a and c else None)
+    return out
+
+
+def median_atr_pct(values: Sequence[Optional[float]], span: int = 20) -> Optional[float]:
+    """최근 span봉 ATR%의 중앙값 — 한 봉의 튐에 흔들리지 않는 '평소 변동성' 기준."""
+    vals = [float(v) for v in (values or [])[-int(span):] if v is not None]
+    if len(vals) < SIZING_MIN_BARS:
+        return None
+    return round(median(vals), 4)
+
+
+def size_scale(atr_pct: Optional[float], ref_pct: Optional[float], *,
+               half_at: float = SIZING_HALF_AT, skip_at: float = SIZING_SKIP_AT) -> Dict:
+    """변동성 기반 포지션 스케일 — (계수, 진입금지, 사유).
+
+    같은 신호라도 평소보다 변동성이 크면 손절이 노이즈에 맞으므로 위험을 줄인다.
+    - ATR% < 기준 × half_at      → 1.0 (그대로)
+    - half_at 이상 ~ skip_at 미만 → 0.5 (위험 절반)
+    - skip_at 이상               → 0.0 · blocked=True (진입하지 않는다)
+    기준이 없으면(표본 부족) 1.0으로 두되 사유에 남긴다 — 지어내지 않는다.
+    """
+    if atr_pct is None or ref_pct is None or float(ref_pct) <= 0:
+        return {"scale": 1.0, "blocked": False, "ratio": None,
+                "reason": "변동성 기준을 낼 수 없어 기본 비중"}
+    ratio = round(float(atr_pct) / float(ref_pct), 2)
+    if ratio >= skip_at:
+        return {"scale": 0.0, "blocked": True, "ratio": ratio,
+                "reason": f"ATR% {float(atr_pct):.3f}가 평소({float(ref_pct):.3f})의 {ratio:g}배 — "
+                          f"{skip_at:g}배 이상이라 진입하지 않음"}
+    if ratio >= half_at:
+        return {"scale": 0.5, "blocked": False, "ratio": ratio,
+                "reason": f"ATR% {ratio:g}배(평소 {float(ref_pct):.3f}) — 위험 절반"}
+    return {"scale": 1.0, "blocked": False, "ratio": ratio,
+            "reason": f"ATR% {ratio:g}배 — 기본 비중"}
+
+
+# ---------------------------------------------------------------------- 청산까지 거리
+
+def _env_float(name: str, default: float) -> float:
+    try:
+        raw = os.getenv(name)
+        return float(raw) if raw not in (None, "") else float(default)
+    except (TypeError, ValueError):
+        return float(default)
+
+
+def liquidation_price(entry: float, side: str, leverage: float,
+                      mmr: Optional[float] = None) -> Optional[float]:
+    """격리 마진 청산가 근사 — 롱 entry×(1−1/레버리지+유지증거금률), 숏 entry×(1+1/레버리지−유지증거금률).
+
+    거래소의 정확한 공식(수수료·단계별 유지증거금)과는 다르므로 **보수적 근사**로만 쓴다.
+    """
+    try:
+        entry_f, lev = float(entry), float(leverage)
+    except (TypeError, ValueError):
+        return None
+    if entry_f <= 0 or lev < 1:
+        return None
+    rate = _env_float("RISK_MMR", 0.005) if mmr is None else float(mmr)
+    side_u = str(side or "").upper()
+    if side_u in ("LONG", "BUY"):
+        return entry_f * (1 - 1.0 / lev + rate)
+    if side_u in ("SHORT", "SELL"):
+        return entry_f * (1 + 1.0 / lev - rate)
+    return None
+
+
+def liquidation_guard(entry: float, side: str, stop: float, *, leverage: float,
+                      mmr: Optional[float] = None, min_gap_mult: Optional[float] = None,
+                      min_gap_pct: Optional[float] = None, atr: Optional[float] = None) -> Dict:
+    """진입 전 '청산가까지 거리' 검사.
+
+    손절이 먼저 닿는 구조인지 본다. 손절 거리와 청산 거리가 너무 가까우면(기본 1.5배 미만)
+    작은 변동 한 번에 손절 대신 **청산**으로 끝나므로 진입하지 않는다.
+    한도는 env로 고정: RISK_MIN_LIQ_GAP_MULT(기본 1.5) · RISK_MIN_LIQ_GAP_PCT(기본 1.0%) · RISK_MMR(0.005).
+    """
+    mult = _env_float("RISK_MIN_LIQ_GAP_MULT", 1.5) if min_gap_mult is None else float(min_gap_mult)
+    gap_min = _env_float("RISK_MIN_LIQ_GAP_PCT", 1.0) if min_gap_pct is None else float(min_gap_pct)
+    side_u = str(side or "").upper()
+    side_n = "LONG" if side_u in ("LONG", "BUY") else ("SHORT" if side_u in ("SHORT", "SELL") else None)
+    base = {"ok": False, "side": side_n, "leverage": leverage, "liq_price": None,
+            "stop_distance_pct": None, "liq_distance_pct": None, "gap_pct": None,
+            "gap_atr": None, "min_gap_mult": mult, "min_gap_pct": gap_min, "reason": ""}
+    if side_n is None:
+        return {**base, "reason": "방향을 알 수 없음"}
+    try:
+        entry_f, stop_f = float(entry), float(stop)
+    except (TypeError, ValueError):
+        return {**base, "reason": "진입가·손절가가 숫자가 아님"}
+    if entry_f <= 0 or stop_f <= 0:
+        return {**base, "reason": "진입가·손절가가 0 이하"}
+    if (side_n == "LONG" and stop_f >= entry_f) or (side_n == "SHORT" and stop_f <= entry_f):
+        return {**base, "reason": "손절가가 진입가 반대편이 아님"}
+    liq = liquidation_price(entry_f, side_n, leverage, mmr)
+    if liq is None or liq <= 0:
+        return {**base, "reason": "청산가를 계산할 수 없음"}
+    stop_pct = abs(entry_f - stop_f) / entry_f * 100
+    liq_pct = abs(entry_f - liq) / entry_f * 100
+    gap_pct = liq_pct - stop_pct
+    out = {**base, "liq_price": round(liq, 2), "stop_distance_pct": round(stop_pct, 3),
+           "liq_distance_pct": round(liq_pct, 3), "gap_pct": round(gap_pct, 3)}
+    if atr and float(atr) > 0:
+        out["gap_atr"] = round(abs(liq - stop_f) / float(atr), 2)
+    if gap_pct <= 0 or liq_pct < stop_pct * mult:
+        return {**out, "reason": f"청산가 {liq:,.1f}가 손절({stop_pct:.2f}%)의 {mult:g}배 안"
+                                 f"(청산 {liq_pct:.2f}%) — 변동 한 번에 청산될 수 있어 진입하지 않음"}
+    if gap_pct < gap_min:
+        return {**out, "reason": f"손절과 청산가 사이가 {gap_pct:.2f}%뿐(최소 {gap_min:g}%) — 진입하지 않음"}
+    return {**out, "ok": True, "reason": f"청산가까지 {liq_pct:.2f}% (손절 {stop_pct:.2f}%의 {liq_pct / stop_pct:.1f}배)"}

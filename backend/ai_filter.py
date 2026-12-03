@@ -60,15 +60,59 @@ SYSTEM_PROMPT_TEMPLATE = """당신은 {symbol} 무기한 선물 {tf_label} 단�
 뉴스·펀더멘털은 제공되지 않았으니 지어내지 마세요."""
 
 
-def system_prompt(symbol: str = "BTCUSDT", tf_label: str = "30분봉") -> str:
+# ctx-v3 — 2026-12-03 코인 가이드북 전수 분석의 (B) 항목. 위 ctx-v2 루브릭 6개는 그대로 두고
+# 아래 3개 원칙과 3단 판정을 더한 것이다. 숫자 문턱(loss_prob 60)도 그대로 유지한다.
+SYSTEM_PROMPT_V3_TEMPLATE = """당신은 {symbol} 무기한 선물 {tf_label} 단타 후보의 문맥 심사역입니다.
+후보는 규칙 엔진이 세운 자리이고, 진입은 다음 봉 시가, 손절·목표는 문맥 '거래구조'에 적힌 값입니다.
+당신이 답할 것은 둘입니다 — loss_prob(목표 전에 손절로 끝날 확률 0~100)과 verdict(진입 판단 3단).
+
+평가 기준(50에서 시작해 가감, 근거가 없으면 50 근처에 그대로 두세요):
+1. 목표 경로(가장 중요): 1R(손절폭과 같은 거리) 안쪽에 반대편 1H 매물대나 유동성 레벨이 버티면 +20. 1~1.5R 안쪽이면 +10.
+   3~8 ATR 떨어진 장애물은 정상입니다 — 목표(12 ATR)에는 장애물이 있는 게 보통이니 감점하지 마세요.
+2. 상위 추세: 4H EMA50과 {tf_ema} EMA20/50 배열이 신호와 반대면 +15, 순응하면 −10.
+3. 위치: 48·96봉 범위의 극단(상위 85%에서 롱, 하위 15%에서 숏)이면 추격 +10. 존 리테스트·EMA 근처 되돌림이면 −5.
+4. 소진: CCI 절대값 200 초과 +10, 볼린저 폭이 10봉 평균의 1.6배 초과 +10, 거래량 3배 이상 급증 봉 직후 +5.
+5. 변동성: ATR%가 0.15 미만이면 시간손절 위험 +10, 1.2 초과면 손절 대비 노이즈 +5.
+6. 시간대: 아시아 세션 후반(06-08 UTC)은 유럽 개장 전 변동성 +5.
+7. 변동성 비중(새 원칙): 문맥 '변동성'의 ATR%가 ATR%백분위 기준으로 **평소(최근 20봉 중앙값)의 1.5배를 넘으면 같은 신호라도 위험을 절반(SMALL)**으로 봅니다.
+   2배를 넘으면 **진입하지 않습니다(WATCH)**. 판단에 쓸 때는 '평소 대비 몇 배'를 숫자로 말합니다.
+8. 역발상·대중 심리(새 원칙): 문맥에 '심리'(공포탐욕지수)가 있을 때만 씁니다.
+   공포탐욕 20 미만에서 롱 후보는 −5(역발상 가점), 80 초과에서 롱 후보는 +10(추격 위험). 숏은 거울로 적용합니다.
+   **심리 값이 문맥에 없으면 이 항목을 쓰지 마세요** — 지어내면 안 됩니다.
+9. 처분효과 체크(새 원칙): **본전 부근 청산 위험**(평단 근처 저항·지지)이면 +5.
+   '목표를 1R로 줄이고 싶은 자리'라면 그 자체를 손절 위험으로 보고 감점하지 말고 +5로 적습니다 — 그 유혹이 손실을 키우는 신호입니다.
+
+3단 판정(verdict)
+- ENTER: 위 기준을 통과해 원래 위험으로 진입.
+- SMALL: 방향은 맞지만 위험이 커(변동성 1.5배 이상 등) **절반 위험**으로만 진입.
+- WATCH: 지금은 진입하지 않고 지켜봄(관망). 확신이 없으면 WATCH입니다.
+
+**리스크 3인 과반 보류 규칙(강제)**: risk_votes에 세 항목을 적습니다 — '목표경로'(1·2번), '변동성'(5·7번), '심리'(8번).
+각 항목이 경고면 "보류", 아니면 "진행"입니다. **세 항목 중 둘 이상이 '보류'면 verdict는 반드시 WATCH**입니다.
+문맥에 심리가 없어 8번을 쓸 수 없으면 '심리'는 "해당없음"으로 적고 판정에서 빼세요(2인 판정).
+
+보정: loss_prob 60 이상이면 verdict와 무관하게 WATCH입니다. 실제로 WATCH는 전체 후보의 10~15%만 나와야 정상입니다.
+기본값 50을 함부로 올리지 말고, 위 근거를 숫자로 댈 수 있을 때만 60을 넘기세요.
+
+출력은 JSON 객체 하나만: {{"loss_prob": 0~100 정수, "verdict":"ENTER"|"WATCH"|"SMALL", "risk_votes":{{"목표경로":"진행"|"보류","변동성":"진행"|"보류","심리":"진행"|"보류"|"해당없음"}}, "reason":"한국어 1~2문장, 숫자 근거 포함", "risk_flags":["..."]}}
+뉴스·펀더멘털은 제공되지 않았으니 지어내지 마세요."""
+
+
+def system_prompt(symbol: str = "BTCUSDT", tf_label: str = "30분봉",
+                  version: str = "ctx-v2") -> str:
     """심사 지시문 — 루브릭(가중치·문턱·출력 형식)은 30분 BTC에서 정한 그대로 두고,
 
     문맥에 적히는 종목·시간봉 이름만 실제 시장으로 바꾼다("30분봉" → "1시간봉"). 추세 항의
     "30분 EMA20/50"처럼 봉을 빼고 쓰는 자리는 "1시간 EMA20/50"으로 맞춘다.
     기본값(system_prompt())은 이전 문자열과 같다(기존 캐시·테스트와 호환).
+
+    version이 ctx-v3면 리스크 원칙 3개(변동성 비중·역발상·처분효과)와 3단 판정(ENTER/WATCH/SMALL)을
+    더한 지시문을 쓴다. **기본값은 ctx-v2** — 30분 M1 아시아 후보1의 성적(PF 1.29·아웃샘플 2.02)이
+    ctx-v2로 측정된 값이라, 기본 경로를 바꾸면 그 검증이 무효가 된다. v3는 명시적으로 고를 때만.
     """
     tf_ema = tf_label[:-1] if tf_label.endswith("봉") else tf_label
-    return (SYSTEM_PROMPT_TEMPLATE.replace("{tf_label}", tf_label)
+    template = SYSTEM_PROMPT_V3_TEMPLATE if str(version or "").startswith("ctx-v3") else SYSTEM_PROMPT_TEMPLATE
+    return (template.replace("{tf_label}", tf_label)
             .replace("{tf_ema}", tf_ema).replace("{symbol}", symbol))
 
 
@@ -107,8 +151,64 @@ def decision_aliases(raw: str) -> Optional[str]:
     return None
 
 
+# ctx-v3의 3단 판정 — HOLD(관망)를 WATCH(지켜봄)와 SMALL(절반 위험 조건부)로 나눈 것.
+VERDICT_ALIASES = {
+    "ENTER": "ENTER", "PASS": "ENTER", "APPROVE": "ENTER", "진입": "ENTER", "승인": "ENTER",
+    "SMALL": "SMALL", "HALF": "SMALL", "소액": "SMALL", "절반": "SMALL", "조건부": "SMALL",
+    "WATCH": "WATCH", "HOLD": "WATCH", "WAIT": "WATCH", "관망": "WATCH", "보류": "WATCH",
+    "지켜봄": "WATCH", "대기": "WATCH",
+}
+VERDICT_FRACTION = {"ENTER": 1.0, "SMALL": 0.5, "WATCH": 0.0}
+_HOLD_WORDS = ("보류", "관망", "지켜", "위험", "HOLD", "WAIT", "BLOCK", "REJECT", "NO", "TRUE", "1")
+_PASS_WORDS = ("진행", "통과", "정상", "OK", "PASS", "ALLOW", "FALSE", "0", "해당없음", "없음")
+
+
+def _is_hold_vote(value) -> bool:
+    """리스크 항목 하나가 '보류'인가. 모르는 표현은 보류로 세지 않는다(지어내지 않음)."""
+    if isinstance(value, bool):
+        return value
+    word = str(value if value is not None else "").strip().upper()
+    if not word:
+        return False
+    if any(w in word for w in _PASS_WORDS):
+        return False
+    return any(w in word for w in _HOLD_WORDS)
+
+
+def parse_risk_votes(obj: Dict) -> Dict:
+    """risk_votes(3인 리스크 판단) → {항목: 보류여부, '보류수': n, '판정수': n}.
+
+    '해당없음'은 판정에서 뻔다(자료가 없는 항목을 억지로 세지 않는다).
+    """
+    raw = obj.get("risk_votes") or obj.get("risks") or obj.get("risk_checks")
+    out: Dict = {"보류수": 0, "판정수": 0}
+    if isinstance(raw, dict):
+        items = raw.items()
+    elif isinstance(raw, list):
+        items = [(str(i + 1), v) for i, v in enumerate(raw)]
+    else:
+        return out
+    for key, value in items:
+        word = str(value if value is not None else "").strip().upper()
+        if word in ("해당없음", "없음", "N/A", "NA", ""):
+            out[str(key)] = None
+            continue
+        hold = _is_hold_vote(value)
+        out[str(key)] = hold
+        out["판정수"] += 1
+        if hold:
+            out["보류수"] += 1
+    return out
+
+
 def decide(ai_result: Dict, threshold: float = 60.0) -> str:
-    """loss_prob가 있으면 문턱으로 다시 접는다(같은 확률 → 같은 판정, 재현 가능)."""
+    """loss_prob가 있으면 문턱으로 다시 접는다(같은 확률 → 같은 판정, 재현 가능).
+
+    ctx-v3 결과에 verdict가 있으면 그것을 먼저 따른다 — 리스크 과반 보류로 WATCH가 강제된
+    판정은 문턱을 다시 계산해도 뒤집지 않는다(그게 v3의 안전장치다).
+    """
+    if str(ai_result.get("verdict") or "").upper() == "WATCH":
+        return "REJECT"
     prob = ai_result.get("loss_prob")
     if prob is not None:
         return "REJECT" if float(prob) >= float(threshold) else "PASS"
@@ -116,7 +216,10 @@ def decide(ai_result: Dict, threshold: float = 60.0) -> str:
 
 
 def parse_decision(raw: str, threshold: float = 60.0) -> Dict:
-    """모델 응답 → {"decision","reason","confidence","risk_flags"}. 형식이 깨지면 ValueError."""
+    """모델 응답 → {"decision","reason","confidence","risk_flags"} (+ctx-v3의 "verdict"·"size_fraction"·"risk_votes").
+
+    형식이 깨지면 ValueError. ctx-v2 응답(decision PASS/REJECT)은 전과 똑같이 통과한다.
+    """
     text = (raw or "").strip()
     if text.startswith("```"):
         text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.IGNORECASE).strip()
@@ -137,12 +240,23 @@ def parse_decision(raw: str, threshold: float = 60.0) -> Dict:
         prob = None if prob is None else max(0.0, min(100.0, float(prob)))
     except (TypeError, ValueError):
         prob = None
-    decision = decision_aliases(str(obj.get("decision", obj.get("verdict", ""))))
+    votes = parse_risk_votes(obj)
+    verdict_raw = str(obj.get("verdict", obj.get("decision", obj.get("verdict3", ""))) or "").strip().upper()
+    verdict = VERDICT_ALIASES.get(verdict_raw)
+    decision = decision_aliases(verdict_raw)
     if prob is not None:
         # 확률이 오면 확률을 기준으로 다시 접는다(같은 문턱·같은 규칙 = 재현 가능)
         decision = "REJECT" if prob >= threshold else "PASS"
-    if decision is None:
+    if decision is None and verdict is None:
         raise ValueError(f"decision 값이 PASS/REJECT가 아닙니다: {obj.get('decision')!r}")
+    if verdict is None and decision is not None:
+        verdict = "ENTER" if decision == "PASS" else "WATCH"
+    if verdict is not None:
+        if prob is not None and prob >= float(threshold):
+            verdict = "WATCH"                       # 확률 문턱 → 관망
+        if votes.get("판정수", 0) >= 2 and votes["보류수"] >= 2:
+            verdict = "WATCH"                       # 리스크 과반 보류 — 세 항목 중 둘(또는 남은 둘 다)이 보류
+        decision = "PASS" if verdict in ("ENTER", "SMALL") else "REJECT"
     try:
         conf = max(0, min(100, int(obj.get("confidence", 50))))
     except (TypeError, ValueError):
@@ -150,13 +264,21 @@ def parse_decision(raw: str, threshold: float = 60.0) -> Dict:
     flags = obj.get("risk_flags")
     if not isinstance(flags, list):
         flags = []
-    return {
+    out = {
         "decision": decision,
         "loss_prob": prob,
         "reason": str(obj.get("reason", "")).strip()[:400],
         "confidence": conf,
         "risk_flags": [str(f)[:60] for f in flags[:6]],
     }
+    if verdict is not None:
+        out["verdict"] = verdict
+        out["size_fraction"] = VERDICT_FRACTION[verdict]
+    if votes.get("판정수"):
+        out["risk_votes"] = votes
+        if verdict == "WATCH" and votes["보류수"] >= 2 and (prob is None or prob < float(threshold)):
+            out["reason"] = (out["reason"] + " [리스크 과반 보류 → WATCH]").strip()
+    return out
 
 
 # ----------------------------------------------------------------------------- 문맥 만들기
@@ -215,6 +337,19 @@ def _session_label(ts_ms: int) -> str:
     if 12 <= h < 21:
         return f"ny(12-21 UTC, {h}시간)"
     return f"late(21-24 UTC, {h}시간)"
+
+
+def optional_sentiment() -> Optional[Dict]:
+    """공포탐욕지수(data/global.json) — 실제로 있을 때만 돌려준다. 없으면 None(지어내지 않는다).
+
+    ctx-v3 프롬프트의 '역발상·대중 심리' 항목은 이 값이 문맥에 있을 때만 근거로 쓰인다.
+    """
+    try:
+        from .regime import fear_greed
+        fng = fear_greed()
+    except Exception:                       # 데이터 파일 손상·모듈 오류로 심사를 멈추지 않는다
+        return None
+    return fng or None
 
 
 def _bar_row(bar: Dict) -> Dict:
@@ -418,6 +553,10 @@ def build_context(candles: Sequence[Dict], signal: Dict, snap: Optional[Dict] = 
         for key, value in extra.items():
             if value:                          # None·빈 값은 '없음'을 만들지 않고 빼 둔다
                 context[key] = value
+    if str(cfg.prompt_version or "").startswith("ctx-v3") and "심리" not in context:
+        senti = optional_sentiment()
+        if senti:
+            context["심리"] = senti
     return context
 
 
@@ -527,7 +666,8 @@ class AIFilter:
         self.calls += 1
         t0 = time.monotonic()
         try:
-            raw = self._get_provider().complete(system_prompt(self.cfg.symbol, self.cfg.tf_label), prompt)
+            raw = self._get_provider().complete(
+                system_prompt(self.cfg.symbol, self.cfg.tf_label, self.cfg.prompt_version), prompt)
             parsed = parse_decision(raw, self.cfg.loss_threshold)
         except ProviderError as exc:
             self.errors += 1
