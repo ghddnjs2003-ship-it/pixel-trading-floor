@@ -1,11 +1,23 @@
 {
- "updatedAt": "2026-12-06T18:28:08+09:00",
+ "updatedAt": "2026-12-09T04:48:01+09:00",
  "source": "ForexFactory weekly calendar",
  "sourceUrl": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
  "timezone": "Asia/Seoul",
  "weekStart": "2026-12-06",
  "weekEnd": "2026-12-12",
  "events": [
+  {
+   "at": "2026-12-08T23:30:00+09:00",
+   "atMs": 1796740200000,
+   "date": "2026-12-08",
+   "time": "23:30",
+   "impact": "medium",
+   "impactStars": 2,
+   "title": "재무장관 Bessent 연설",
+   "titleEn": "Treasury Sec Bessent Speaks",
+   "forecast": "",
+   "previous": ""
+  },
   {
    "at": "2026-12-10T04:00:00+09:00",
    "atMs": 1796842800000,
