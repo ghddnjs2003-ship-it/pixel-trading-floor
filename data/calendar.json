@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-13T14:46:03+09:00",
+ "updatedAt": "2026-12-15T06:45:53+09:00",
  "source": "ForexFactory weekly calendar",
  "sourceUrl": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
  "timezone": "Asia/Seoul",
@@ -27,7 +27,7 @@
    "impactStars": 3,
    "title": "생산자물가 (전월대비)",
    "titleEn": "PPI m/m",
-   "forecast": "-0.2%",
+   "forecast": "-0.1%",
    "previous": "0.3%"
   },
   {
@@ -63,7 +63,7 @@
    "impactStars": 2,
    "title": "필라델피아 연은 제조업지수",
    "titleEn": "Philly Fed Manufacturing Index",
-   "forecast": "11.8",
+   "forecast": "12.3",
    "previous": "6.3"
   },
   {
