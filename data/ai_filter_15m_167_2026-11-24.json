@@ -1,0 +1,2980 @@
+{
+ "title": "BTC 15분봉 AI 맥락 필터 백테스트 — 11-19 중단분(167건) 완주",
+ "date": "2026-11-24",
+ "status": "complete",
+ "completion": {
+  "candidates": 167,
+  "reviewed": 167,
+  "completed_pct": 100.0,
+  "cached_from_2026_11_19": 32,
+  "new_calls": 135,
+  "api_calls_in_final_run": 0,
+  "errors": 0,
+  "note": "11-19에 429로 32건에서 중단. 이번 실행에서 나머지 135건을 호출해 채웠고, 마지막 실행은 캐시 167건만으로 완주(API 호출 0). gemini-3.5-flash-lite가 HTTP 503(과부하)을 자주 내 재시도로 넘겼으며, 최종 심사에 오류 0건."
+ },
+ "method": {
+  "candidate": "15분 격자 1위 — 15분 통합(더블S+M1) · 런던(07-16 UTC) · 4ATR 손절 · 3R 목표 · 시간청산 없음",
+  "rule": "M1/DS 진입은 다음 봉 시가, 손절 4ATR, 목표 3R, max_bars 0(시간청산 없음)",
+  "filter": "ai_filter.py 그대로 — 루브릭·문턱 60·REJECT면 그 후보를 체결하지 않음",
+  "prompt_version": "ctx-v2|BTCUSDT|15m|london4atr3r",
+  "tf_label": "15분봉",
+  "model": "gemini-3.5-flash-lite",
+  "threshold": 60.0,
+  "execution": "수수료 5bp·슬리피지 2bp·손절 우선 체결·거래당 리스크 1%·동시 1포지션",
+  "split": "앞 60% 인샘플 / 뒤 40% 아웃샘플",
+  "sample": "체결 모형이 실제로 진입한 신호 167건(--tradable) — 포지션 중복 신호 제외"
+ },
+ "data": {
+  "file": "data/btc_15m_45000.json",
+  "bars": 45000,
+  "from": "2025-08-05 01:45",
+  "to": "2026-11-19 03:30",
+  "note": "Bitget BTCUSDT 15분봉 45,000봉(약 15.4개월)"
+ },
+ "reviews": {
+  "count": 167,
+  "pass": 87,
+  "reject": 80,
+  "errors": 0,
+  "reject_pct": 47.9
+ },
+ "signals": {
+  "total": 167,
+  "kept": 87,
+  "rejected": 80,
+  "reject_pct": 47.9
+ },
+ "baseline": {
+  "all": {
+   "trades": 167,
+   "win": 37.1,
+   "pf": 1.47,
+   "net_pct": 77.89,
+   "avg_r": 0.36,
+   "mdd": 13.05,
+   "targets": 62,
+   "stops": 105,
+   "times": 0,
+   "boot": {
+    "mean": 0.364,
+    "lo": 0.073,
+    "hi": 0.655,
+    "p_positive": 0.992
+   }
+  },
+  "is": {
+   "trades": 106,
+   "win": 40.6,
+   "pf": 1.73,
+   "net_pct": 66.53,
+   "avg_r": 0.5,
+   "mdd": 7.15,
+   "targets": 43,
+   "stops": 63,
+   "times": 0,
+   "boot": {
+    "mean": 0.501,
+    "lo": 0.128,
+    "hi": 0.88,
+    "p_positive": 0.998
+   }
+  },
+  "os": {
+   "trades": 61,
+   "win": 31.1,
+   "pf": 1.15,
+   "net_pct": 11.37,
+   "avg_r": 0.13,
+   "mdd": 11.45,
+   "targets": 19,
+   "stops": 42,
+   "times": 0,
+   "boot": {
+    "mean": 0.125,
+    "lo": -0.33,
+    "hi": 0.586,
+    "p_positive": 0.667
+   }
+  }
+ },
+ "filtered": {
+  "all": {
+   "trades": 87,
+   "win": 33.3,
+   "pf": 1.25,
+   "net_pct": 18.28,
+   "avg_r": 0.21,
+   "mdd": 12.03,
+   "targets": 29,
+   "stops": 58,
+   "times": 0,
+   "boot": {
+    "mean": 0.211,
+    "lo": -0.196,
+    "hi": 0.62,
+    "p_positive": 0.855
+   }
+  },
+  "is": {
+   "trades": 57,
+   "win": 36.8,
+   "pf": 1.49,
+   "net_pct": 21.29,
+   "avg_r": 0.36,
+   "mdd": 12.03,
+   "targets": 21,
+   "stops": 36,
+   "times": 0,
+   "boot": {
+    "mean": 0.357,
+    "lo": -0.133,
+    "hi": 0.85,
+    "p_positive": 0.919
+   }
+  },
+  "os": {
+   "trades": 30,
+   "win": 26.7,
+   "pf": 0.9,
+   "net_pct": -3.0,
+   "avg_r": -0.07,
+   "mdd": 9.01,
+   "targets": 8,
+   "stops": 22,
+   "times": 0,
+   "boot": {
+    "mean": -0.068,
+    "lo": -0.704,
+    "hi": 0.589,
+    "p_positive": 0.411
+   }
+  }
+ },
+ "hit": {
+  "worst_decile": {
+   "n": 16,
+   "cut_r": -1.163,
+   "reviewed": 16,
+   "rejected": 8,
+   "reject_pct": 50.0
+  },
+  "four_r_winners": {
+   "n": 0,
+   "reviewed": 0,
+   "rejected": 0,
+   "reject_pct": null
+  },
+  "all_trades": {
+   "n": 167,
+   "reviewed": 167,
+   "rejected": 80,
+   "reject_pct": 47.9
+  },
+  "losing_trades": {
+   "n": 105,
+   "reviewed": 105,
+   "rejected": 47,
+   "reject_pct": 44.8
+  },
+  "winning_trades": {
+   "n": 62,
+   "reviewed": 62,
+   "rejected": 33,
+   "reject_pct": 53.2
+  }
+ },
+ "random_control": {
+  "all": {
+   "kept_n": 87,
+   "observed_avg_r": 0.21,
+   "random_median": 0.355,
+   "random_p95": 0.585,
+   "p_value": 0.87
+  },
+  "is": {
+   "kept_n": 57,
+   "observed_avg_r": 0.36,
+   "random_median": 0.493,
+   "random_p95": 0.779,
+   "p_value": 0.747
+  },
+  "os": {
+   "kept_n": 30,
+   "observed_avg_r": -0.07,
+   "random_median": 0.087,
+   "random_p95": 0.483,
+   "p_value": 0.836
+  }
+ },
+ "sweep": [
+  {
+   "threshold": 45,
+   "kept": 5,
+   "rejected": 162,
+   "all": {
+    "trades": 5,
+    "win": 60.0,
+    "pf": 3.88,
+    "net_pct": 6.61,
+    "avg_r": 1.31,
+    "mdd": 1.11,
+    "targets": 3,
+    "stops": 2,
+    "times": 0,
+    "boot": {
+     "mean": 1.308,
+     "lo": -0.301,
+     "hi": 2.917,
+     "p_positive": 0.913
+    }
+   },
+   "is": {
+    "trades": 4,
+    "win": 75.0,
+    "pf": 7.82,
+    "net_pct": 7.77,
+    "avg_r": 1.9,
+    "mdd": 1.11,
+    "targets": 3,
+    "stops": 1,
+    "times": 0,
+    "boot": {
+     "mean": 1.904,
+     "lo": null,
+     "hi": null,
+     "p_positive": null
+    }
+   },
+   "os": {
+    "trades": 1,
+    "win": 0.0,
+    "pf": 0.0,
+    "net_pct": -1.16,
+    "avg_r": -1.07,
+    "mdd": 0.0,
+    "targets": 0,
+    "stops": 1,
+    "times": 0,
+    "boot": {
+     "mean": -1.074,
+     "lo": null,
+     "hi": null,
+     "p_positive": null
+    }
+   }
+  },
+  {
+   "threshold": 50,
+   "kept": 65,
+   "rejected": 102,
+   "all": {
+    "trades": 65,
+    "win": 27.7,
+    "pf": 0.97,
+    "net_pct": -1.54,
+    "avg_r": -0.01,
+    "mdd": 15.28,
+    "targets": 18,
+    "stops": 47,
+    "times": 0,
+    "boot": {
+     "mean": -0.008,
+     "lo": -0.437,
+     "hi": 0.426,
+     "p_positive": 0.458
+    }
+   },
+   "is": {
+    "trades": 45,
+    "win": 31.1,
+    "pf": 1.15,
+    "net_pct": 5.27,
+    "avg_r": 0.13,
+    "mdd": 13.02,
+    "targets": 14,
+    "stops": 31,
+    "times": 0,
+    "boot": {
+     "mean": 0.131,
+     "lo": -0.404,
+     "hi": 0.674,
+     "p_positive": 0.679
+    }
+   },
+   "os": {
+    "trades": 20,
+    "win": 20.0,
+    "pf": 0.62,
+    "net_pct": -6.81,
+    "avg_r": -0.32,
+    "mdd": 10.15,
+    "targets": 4,
+    "stops": 16,
+    "times": 0,
+    "boot": {
+     "mean": -0.321,
+     "lo": -0.927,
+     "hi": 0.481,
+     "p_positive": 0.197
+    }
+   }
+  },
+  {
+   "threshold": 55,
+   "kept": 66,
+   "rejected": 101,
+   "all": {
+    "trades": 66,
+    "win": 28.8,
+    "pf": 1.02,
+    "net_pct": 1.33,
+    "avg_r": 0.04,
+    "mdd": 15.28,
+    "targets": 19,
+    "stops": 47,
+    "times": 0,
+    "boot": {
+     "mean": 0.036,
+     "lo": -0.384,
+     "hi": 0.523,
+     "p_positive": 0.549
+    }
+   },
+   "is": {
+    "trades": 46,
+    "win": 32.6,
+    "pf": 1.23,
+    "net_pct": 8.34,
+    "avg_r": 0.19,
+    "mdd": 13.02,
+    "targets": 15,
+    "stops": 31,
+    "times": 0,
+    "boot": {
+     "mean": 0.192,
+     "lo": -0.333,
+     "hi": 0.729,
+     "p_positive": 0.787
+    }
+   },
+   "os": {
+    "trades": 20,
+    "win": 20.0,
+    "pf": 0.62,
+    "net_pct": -7.01,
+    "avg_r": -0.32,
+    "mdd": 10.15,
+    "targets": 4,
+    "stops": 16,
+    "times": 0,
+    "boot": {
+     "mean": -0.321,
+     "lo": -0.927,
+     "hi": 0.481,
+     "p_positive": 0.197
+    }
+   }
+  },
+  {
+   "threshold": 60,
+   "kept": 87,
+   "rejected": 80,
+   "all": {
+    "trades": 87,
+    "win": 33.3,
+    "pf": 1.25,
+    "net_pct": 18.28,
+    "avg_r": 0.21,
+    "mdd": 12.03,
+    "targets": 29,
+    "stops": 58,
+    "times": 0,
+    "boot": {
+     "mean": 0.211,
+     "lo": -0.196,
+     "hi": 0.62,
+     "p_positive": 0.855
+    }
+   },
+   "is": {
+    "trades": 57,
+    "win": 36.8,
+    "pf": 1.49,
+    "net_pct": 21.29,
+    "avg_r": 0.36,
+    "mdd": 12.03,
+    "targets": 21,
+    "stops": 36,
+    "times": 0,
+    "boot": {
+     "mean": 0.357,
+     "lo": -0.133,
+     "hi": 0.85,
+     "p_positive": 0.919
+    }
+   },
+   "os": {
+    "trades": 30,
+    "win": 26.7,
+    "pf": 0.9,
+    "net_pct": -3.0,
+    "avg_r": -0.07,
+    "mdd": 9.01,
+    "targets": 8,
+    "stops": 22,
+    "times": 0,
+    "boot": {
+     "mean": -0.068,
+     "lo": -0.704,
+     "hi": 0.589,
+     "p_positive": 0.411
+    }
+   }
+  },
+  {
+   "threshold": 65,
+   "kept": 104,
+   "rejected": 63,
+   "all": {
+    "trades": 104,
+    "win": 34.6,
+    "pf": 1.31,
+    "net_pct": 28.75,
+    "avg_r": 0.26,
+    "mdd": 11.78,
+    "targets": 36,
+    "stops": 68,
+    "times": 0,
+    "boot": {
+     "mean": 0.261,
+     "lo": -0.084,
+     "hi": 0.638,
+     "p_positive": 0.912
+    }
+   },
+   "is": {
+    "trades": 66,
+    "win": 39.4,
+    "pf": 1.66,
+    "net_pct": 33.57,
+    "avg_r": 0.46,
+    "mdd": 9.01,
+    "targets": 26,
+    "stops": 40,
+    "times": 0,
+    "boot": {
+     "mean": 0.458,
+     "lo": -0.021,
+     "hi": 0.94,
+     "p_positive": 0.972
+    }
+   },
+   "os": {
+    "trades": 38,
+    "win": 26.3,
+    "pf": 0.88,
+    "net_pct": -4.82,
+    "avg_r": -0.08,
+    "mdd": 10.16,
+    "targets": 10,
+    "stops": 28,
+    "times": 0,
+    "boot": {
+     "mean": -0.082,
+     "lo": -0.603,
+     "hi": 0.54,
+     "p_positive": 0.414
+    }
+   }
+  },
+  {
+   "threshold": 70,
+   "kept": 162,
+   "rejected": 5,
+   "all": {
+    "trades": 162,
+    "win": 36.4,
+    "pf": 1.41,
+    "net_pct": 67.01,
+    "avg_r": 0.34,
+    "mdd": 12.05,
+    "targets": 59,
+    "stops": 103,
+    "times": 0,
+    "boot": {
+     "mean": 0.335,
+     "lo": 0.042,
+     "hi": 0.626,
+     "p_positive": 0.987
+    }
+   },
+   "is": {
+    "trades": 104,
+    "win": 40.4,
+    "pf": 1.7,
+    "net_pct": 63.68,
+    "avg_r": 0.49,
+    "mdd": 7.15,
+    "targets": 42,
+    "stops": 62,
+    "times": 0,
+    "boot": {
+     "mean": 0.494,
+     "lo": 0.113,
+     "hi": 0.88,
+     "p_positive": 0.996
+    }
+   },
+   "os": {
+    "trades": 58,
+    "win": 29.3,
+    "pf": 1.05,
+    "net_pct": 3.33,
+    "avg_r": 0.05,
+    "mdd": 10.44,
+    "targets": 17,
+    "stops": 41,
+    "times": 0,
+    "boot": {
+     "mean": 0.051,
+     "lo": -0.37,
+     "hi": 0.535,
+     "p_positive": 0.542
+    }
+   }
+  },
+  {
+   "threshold": 80,
+   "kept": 167,
+   "rejected": 0,
+   "all": {
+    "trades": 167,
+    "win": 37.1,
+    "pf": 1.47,
+    "net_pct": 77.89,
+    "avg_r": 0.36,
+    "mdd": 13.05,
+    "targets": 62,
+    "stops": 105,
+    "times": 0,
+    "boot": {
+     "mean": 0.364,
+     "lo": 0.073,
+     "hi": 0.655,
+     "p_positive": 0.992
+    }
+   },
+   "is": {
+    "trades": 106,
+    "win": 40.6,
+    "pf": 1.73,
+    "net_pct": 66.53,
+    "avg_r": 0.5,
+    "mdd": 7.15,
+    "targets": 43,
+    "stops": 63,
+    "times": 0,
+    "boot": {
+     "mean": 0.501,
+     "lo": 0.128,
+     "hi": 0.88,
+     "p_positive": 0.998
+    }
+   },
+   "os": {
+    "trades": 61,
+    "win": 31.1,
+    "pf": 1.15,
+    "net_pct": 11.37,
+    "avg_r": 0.13,
+    "mdd": 11.45,
+    "targets": 19,
+    "stops": 42,
+    "times": 0,
+    "boot": {
+     "mean": 0.125,
+     "lo": -0.33,
+     "hi": 0.586,
+     "p_positive": 0.667
+    }
+   }
+  }
+ ],
+ "prob_histogram": [
+  {
+   "구간": "0~20",
+   "n": 0
+  },
+  {
+   "구간": "20~40",
+   "n": 4
+  },
+  {
+   "구간": "40~50",
+   "n": 61
+  },
+  {
+   "구간": "50~60",
+   "n": 22
+  },
+  {
+   "구간": "60~70",
+   "n": 75
+  },
+  {
+   "구간": "70~80",
+   "n": 5
+  },
+  {
+   "구간": "80~100",
+   "n": 0
+  }
+ ],
+ "extra": {
+  "decision_quality": {
+   "loss_prob_median_winners": 62.0,
+   "loss_prob_median_losers": 55.0,
+   "note": "승자 중앙값이 패자 중앙값보다 높으면 필터가 거꾸로 본 것(높을수록 REJECT).",
+   "rejected_mean_r": 0.531,
+   "kept_mean_r": 0.211,
+   "rejected_n": 80,
+   "kept_n": 87,
+   "loss_prob_values": {
+    "35.0": 4,
+    "42.0": 1,
+    "45.0": 60,
+    "50.0": 1,
+    "55.0": 20,
+    "58.0": 1,
+    "60.0": 1,
+    "62.0": 16,
+    "65.0": 53,
+    "68.0": 5,
+    "70.0": 3,
+    "75.0": 2
+   }
+  },
+  "by_year": [
+   {
+    "period": "2025",
+    "baseline": {
+     "n": 62,
+     "win": 37.1,
+     "pf": 1.46,
+     "net_usd": 2336.5,
+     "avg_r": 0.358,
+     "targets": 23,
+     "stops": 39
+    },
+    "filtered": {
+     "n": 31,
+     "win": 25.8,
+     "pf": 0.84,
+     "net_usd": -496.3,
+     "avg_r": -0.096,
+     "targets": 8,
+     "stops": 23
+    },
+    "reject_pct": 50.0
+   },
+   {
+    "period": "2026",
+    "baseline": {
+     "n": 105,
+     "win": 37.1,
+     "pf": 1.47,
+     "net_usd": 5453.0,
+     "avg_r": 0.368,
+     "targets": 39,
+     "stops": 66
+    },
+    "filtered": {
+     "n": 56,
+     "win": 37.5,
+     "pf": 1.43,
+     "net_usd": 2682.4,
+     "avg_r": 0.38,
+     "targets": 21,
+     "stops": 35
+    },
+    "reject_pct": 46.7
+   }
+  ],
+  "by_quarter": [
+   {
+    "period": "2025Q3",
+    "baseline": {
+     "n": 21,
+     "win": 42.9,
+     "pf": 1.77,
+     "net_usd": 1210.2,
+     "avg_r": 0.565,
+     "targets": 9,
+     "stops": 12
+    },
+    "filtered": {
+     "n": 6,
+     "win": 33.3,
+     "pf": 1.06,
+     "net_usd": 34.3,
+     "avg_r": 0.163,
+     "targets": 2,
+     "stops": 4
+    },
+    "reject_pct": 71.4
+   },
+   {
+    "period": "2025Q4",
+    "baseline": {
+     "n": 41,
+     "win": 34.1,
+     "pf": 1.32,
+     "net_usd": 1126.2,
+     "avg_r": 0.251,
+     "targets": 14,
+     "stops": 27
+    },
+    "filtered": {
+     "n": 25,
+     "win": 24.0,
+     "pf": 0.79,
+     "net_usd": -530.6,
+     "avg_r": -0.158,
+     "targets": 6,
+     "stops": 19
+    },
+    "reject_pct": 39.0
+   },
+   {
+    "period": "2026Q1",
+    "baseline": {
+     "n": 29,
+     "win": 51.7,
+     "pf": 2.78,
+     "net_usd": 3852.8,
+     "avg_r": 0.962,
+     "targets": 15,
+     "stops": 14
+    },
+    "filtered": {
+     "n": 17,
+     "win": 64.7,
+     "pf": 4.6,
+     "net_usd": 3411.0,
+     "avg_r": 1.496,
+     "targets": 11,
+     "stops": 6
+    },
+    "reject_pct": 41.4
+   },
+   {
+    "period": "2026Q2",
+    "baseline": {
+     "n": 31,
+     "win": 29.0,
+     "pf": 1.03,
+     "net_usd": 138.6,
+     "avg_r": 0.044,
+     "targets": 9,
+     "stops": 22
+    },
+    "filtered": {
+     "n": 16,
+     "win": 25.0,
+     "pf": 0.84,
+     "net_usd": -362.3,
+     "avg_r": -0.124,
+     "targets": 4,
+     "stops": 12
+    },
+    "reject_pct": 48.4
+   },
+   {
+    "period": "2026Q3",
+    "baseline": {
+     "n": 31,
+     "win": 29.0,
+     "pf": 1.02,
+     "net_usd": 68.0,
+     "avg_r": 0.029,
+     "targets": 9,
+     "stops": 22
+    },
+    "filtered": {
+     "n": 17,
+     "win": 23.5,
+     "pf": 0.75,
+     "net_usd": -575.4,
+     "avg_r": -0.207,
+     "targets": 4,
+     "stops": 13
+    },
+    "reject_pct": 45.2
+   },
+   {
+    "period": "2026Q4",
+    "baseline": {
+     "n": 14,
+     "win": 42.9,
+     "pf": 1.93,
+     "net_usd": 1393.5,
+     "avg_r": 0.604,
+     "targets": 6,
+     "stops": 8
+    },
+    "filtered": {
+     "n": 6,
+     "win": 33.3,
+     "pf": 1.28,
+     "net_usd": 209.1,
+     "avg_r": 0.228,
+     "targets": 2,
+     "stops": 4
+    },
+    "reject_pct": 57.1
+   }
+  ],
+  "by_side": [
+   {
+    "side": "LONG",
+    "baseline": {
+     "n": 80,
+     "win": 36.2,
+     "pf": 1.38,
+     "net_usd": 3107.1,
+     "avg_r": 0.328,
+     "targets": 29,
+     "stops": 51
+    },
+    "filtered": {
+     "n": 43,
+     "win": 27.9,
+     "pf": 0.92,
+     "net_usd": -390.7,
+     "avg_r": -0.01,
+     "targets": 12,
+     "stops": 31
+    },
+    "reject_pct": 46.2
+   },
+   {
+    "side": "SHORT",
+    "baseline": {
+     "n": 87,
+     "win": 37.9,
+     "pf": 1.55,
+     "net_usd": 4682.4,
+     "avg_r": 0.397,
+     "targets": 33,
+     "stops": 54
+    },
+    "filtered": {
+     "n": 44,
+     "win": 38.6,
+     "pf": 1.6,
+     "net_usd": 2576.8,
+     "avg_r": 0.426,
+     "targets": 17,
+     "stops": 27
+    },
+    "reject_pct": 49.4
+   }
+  ]
+ },
+ "review_log": [
+  {
+   "time": 1754487000000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 114119.0,
+   "loss_prob": 35.0,
+   "decision": "PASS",
+   "reason": "1R 이내에 매물대 장애물이 있으나 0.37 ATR로 근접하며, 48봉 기준 75.9% 위치로 극단적인 추격 영역이 아니고 거래량이 동반된 양봉으로 반등하여 PASS 처리합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1754661600000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 116713.4,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R 이내(0.41 ATR 및 1.61 ATR)에 다수의 매물대와 유동성 장애물이 밀집해 있고, 신호봉 거래량이 20봉 평균의 7.9배로 급증하여 소진 위험이 겹쳐 손절 가능성이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1754839800000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 118698.2,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "15분봉 상위 추세(EMA 배열 양호)와 1R 내 장애물이 없어 목표 경로가 확보되었으며, 96봉 기준 위치도 85.6%로 양호합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1754982000000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 119039.9,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R 이내(0.9 ATR)에 유동성 장애물(BSL 119252.0)이 위치하여 목표 도달 전 저항을 받을 확률이 높고, 아시아 세션 후반 시간대 변동성 위험이 있음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1755182700000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 118747.0,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "4H EMA50 상단에서 숏을 진입하며 1R 이내에 매물대 장애물 3개가 밀집해 있어 목표 달성 전 손절 확률이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1756129500000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 111458.6,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "4H EMA50 및 15분 EMA20/50 역배열로 상위 추세가 하방 압력을 보이며, 48·96봉 범위 하단(21.2%)에 위치해 롱 포지션 진입 시 역추세 위험이 큽니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1756208700000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 109838.7,
+   "loss_prob": 62.0,
+   "decision": "REJECT",
+   "reason": "4H 및 15분 단기 EMA 역배열 상태에서 상위 추세와 역행하며, 1R(4 ATR) 이내에 2.58 ATR 거리의 상단 유동성(BSL) 장애물이 존재하여 목표 달성 전 손절 확률이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1756386900000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 112995.7,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R(4 ATR) 이내에 2개의 장애물(매물대)이 버티고 있으며, 4H EMA50 및 15분 단기 EMA 배열이 숏 포지션과 상반되어 실패 확률이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1756542600000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 108562.2,
+   "loss_prob": 55.0,
+   "decision": "PASS",
+   "reason": "48봉 범위 상단(88.4%)의 추격 숏 위치이나 1R 이내 장애물이 없고 상위 4H 추세에 순응하여 기본 확률 유지",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1756637100000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 108525.9,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "15분봉 및 4H EMA50(111203.94) 하방 역배열 상태에서 롱 포지션을 진입하며, 1R 이내(0.33 ATR)에 매물대 저항 장애물이 위치하여 목표 달성 전 손절 확률이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1756899000000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 111523.1,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "상위 48·96봉 범위의 극단(84~94%)에 위치하여 추격 매수 위험이 높고, 1R 이내(0.97 ATR)에 유동성 장애물이 버티고 있어 목표 도달 전 손절 확률이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1757084400000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 110586.2,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R 이내에 다수의 매물대 장애물(0.46 ATR, 0.98 ATR 등)이 버티고 있으며, CCI(-205.8) 소진 및 15분봉 역배열 상태로 롱 진입 시 손절 위험이 큽니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1757664900000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 115143.3,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H 및 15분 추세 정배열이며 상위 범위 극단이 아닌 중간 위치(45.4%)로 추격 위험이 적고, 1R(4 ATR) 이내에 강한 저항 장애물이 없어 59 이하 기준을 충족합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1758034800000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 114999.5,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R 이내에 4개의 장애물(매물대 및 유동성)이 밀집해 있어 목표 도달 전 손절 확률이 높음. 또한 4H EMA50 상단에 위치해 상위 추세와 단기 숏 포지션이 역방향임.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1758114900000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 116211.7,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H EMA50 상단에 위치하며 48봉 범위 하단(15.6%) 지지 테스트 후 반등하는 롱 포지션으로 1R 이내 주요 장애물이 없어 3R 목표 도달 가능성이 존재합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1758202200000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 117117.8,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R(4 ATR) 이내에 0.99 ATR 거리의 매물대와 1.37 ATR 거리의 SSL 유동성 등 다수의 장애물이 밀집해 있어 목표 달성 전 손절 확률이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1758637800000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 112770.0,
+   "loss_prob": 55.0,
+   "decision": "PASS",
+   "reason": "4H EMA50 하향 추세이나 1R(4 ATR) 이내에 2~2.8 ATR 거리의 유동성과 매물대 저항이 존재하여 소폭의 장애물이 있으나, 3R 고정 목표(12 ATR)까지 도달하기 위한 구조적 여유가 있어 허용 범위 내입니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1758708900000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 112614.2,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R 이내(0.98 ATR)에 매물대 장애물이 위치하고 있으며, 48봉 기준 상위 88.5%의 고점 지역에서 역추세 숏 진입을 시도하여 손절 위험이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1758798000000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 111505.5,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R 이내(0.52 ATR)에 SSL 유동성 장애물이 위치하여 단기 반등 위험이 크고, 96봉 기준 하위 4.8%의 극단적 바닥권에서 숏을 추격하는 형태임.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1758895200000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 109261.6,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R 이내(0.82 ATR)에 강력한 매물대 장애물이 버티고 있어 숏 진입 시 목표 도달 전 손절 확률이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1759135500000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 112026.6,
+   "loss_prob": 62.0,
+   "decision": "REJECT",
+   "reason": "96봉 기준 상위 89.2%의 극단적인 위치에서 역추세(SHORT)를 시도하며, 상위 추세(4H EMA50 및 15분 EMA 배열)가 상방을 향하고 있어 손절 위험이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1759410900000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 119104.6,
+   "loss_prob": 58.0,
+   "decision": "PASS",
+   "reason": "4H 및 15분 추세가 정배열 상태로 순응하며 상위 96봉 기준 89.6% 위치로 고점 부근이나, 1R 이내(1.47 ATR)에 BSL 유동성 장애물이 존재하여 약간의 반전 위험이 있으나 기준치 이하입니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1759753800000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 124288.1,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "상위 96봉 기준 위치가 85.0%로 고점 극단(추격 위험)에 위치하며, 1R 이내(0.1 ATR 거리)에 저항 매물대가 버티고 있어 숏 진입 시 손절 위험이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1759921200000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 123066.1,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "15분 및 4H EMA 정배열 상태에서 상위 추세에 순응하며, 48봉 범위 상단 돌파 시도 중이나 1R(4 ATR) 이내에 중대한 역방향 매물대가 없어 목표 경로가 비교적 안정적입니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1759999500000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 121211.7,
+   "loss_prob": 70.0,
+   "decision": "REJECT",
+   "reason": "48/96봉 하단(상하위 15% 내)에서 숏 진입으로 위치상 추격 리스크가 있고, 0.63 ATR 거리에 SSL 유동성 장애물이 있어 1R 이내에 걸리며, CCI 과매도(-210) 및 볼린저 밴드 확장 소진 징후가 겹쳐 REJECT합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1760014800000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 123190.7,
+   "loss_prob": 62.0,
+   "decision": "REJECT",
+   "reason": "4H EMA50 및 15분 EMA 배열이 숏 진입 방향과 역방향이며, 1R(4.0 ATR) 내부에 매물대 장애물이 다수 존재하여 손절 도달 확률이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1760169600000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 110237.9,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "15분 및 4H 추세가 하방으로 일치하고 목표 경로상 1R 이내 장애물이 없으나, 연속 음봉과 RSI 32.5로 인한 단기 소진(-5점 보정)을 고려하여 PASS합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1760353200000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 114501.1,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R 이내(0.93 ATR)에 매물대 장애물이 위치하고 있으며, 4H EMA50 하역 추세 역방향 롱 진입 및 CCI 소진(-210.7) 신호로 인해 손실 확률이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1760607000000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 111194.4,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R(4.0 ATR) 거리 이내에 4개의 매물대 및 유동성 장애물이 밀집해 있고 상위 4H 추세와 역방향이며 거래량 급증 후 저항대 충돌 우려가 있음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1760773500000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 106651.9,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R(4.0 ATR) 이내에 다수의 매물대와 유동성 장애물(가장 가까운 장애물 0.06 ATR 거리)이 밀집해 있어 목표 도달 전 손절 확률이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1761139800000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 108019.4,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "1R 이내(1.11 ATR, 1.48 ATR)에 유동성 장애물이 있으나 3~8 ATR 범위의 장애물은 정상 범위이며 상위 4H 추세와 15분 단기 배열이 숏 방향에 순응하여 통과합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1761230700000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 109541.0,
+   "loss_prob": 55.0,
+   "decision": "PASS",
+   "reason": "1R(4 ATR) 이내에 1.76 ATR 거리의 유동성과 매물대 장애물이 존재하나, 4H EMA50 하단에 위치한 것 외에 15분봉 EMA 정배열 및 안정적인 모멘텀을 보여 패스합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1761571800000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 114838.3,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H EMA50 상단 정배열 및 48봉 하단(16.8%) 지지 테스트 완료 상태로 1R 내 장애물 없음. 거래량 급증(-1 변동)이 동반되었으나 구조적 역추세 조건이 없어 PASS.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1761642000000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 114308.5,
+   "loss_prob": 62.0,
+   "decision": "REJECT",
+   "reason": "4H EMA50 추세가 숏 방향과 역배향이며, 1R(4 ATR) 내부에 여러 매물대와 유동성 장애물(가장 가까운 매물대 2.39 ATR)이 존재하여 목표 달성 전 손절 확률이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1761661800000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 114711.3,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "4H EMA50과 15분 EMA 배열이 상승 추세인 반면 숏 포지션을 노려 상위 추세와 역행하며, 1R 이내(0.33 ATR)에 매물대 장애물이 위치하여 손절 도달 확률이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1761836400000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 107930.7,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "상위 추세와 15분 EMA 배열이 숏 방향에 순응하며 48/96봉 기준 하위 15% 구간이나 장애물이 없어 패스함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1761902100000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 109950.8,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "1R 이내 장애물이 없고 가장 가까운 장애물이 3.13 ATR 거리에 있어 목표 경로가 비교적 양호합니다. 96봉 기준 상위 87.3%의 고점 부근 위치이나 4H 추세와 정방향 숏 포지션으로 리스크가 제한적입니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1762268400000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 104039.6,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H 및 15분 추세가 숏 방향에 순응하고 1R 이내 장애물이 없으며, 위치도 96봉 하단(23.8%)으로 적절합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1762866900000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 104311.6,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "CCI 과매도(-214)와 96봉 기준 하단(3.4%)의 극단적 위치에서 추격 숏 진입이며, 1R 이내(0.96 ATR)에 유동성 장애물이 존재하여 반등 위험이 큼.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1763564400000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 92005.9,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "48봉 범위의 극단(상위 86%)에서 숏 진입을 시도하나, CCI가 250.7로 과매수 소진 상태이며 1R(4 ATR) 이내에 매물대 장애물이 존재하여 손절 위험이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1763809200000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 83996.1,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "4H EMA50 및 15분 단기 이평선(EMA20/50)이 하방 배열로 롱 포지션과 역방향이며, 1R(4 ATR) 이내에 유동성 장애물(2.3 ATR)이 위치하여 목표 도달 전 손절 확률이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1763977500000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 85918.0,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R(4 ATR) 이내에 5개의 장애물(유동성 및 매물대, 가장 가까운 장애물 0.05 ATR)이 밀집해 있어 숏 진입 직후 반등으로 인한 손절 확률이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1764058500000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 87498.3,
+   "loss_prob": 55.0,
+   "decision": "PASS",
+   "reason": "1R 이내에 강한 장애물이 없고 48봉 기준 하위 10.7%의 극단적 위치이나 상위 추세 역방향 요소가 일부 존재하여 기준점 내외로 평가함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1764082800000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 86554.2,
+   "loss_prob": 55.0,
+   "decision": "PASS",
+   "reason": "4H 및 15분 추세가 하방 정렬로 숏 방향에 순응하나, 1R 이내에 매물대 장애물이 존재하여 약간의 노이즈가 예상됨.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1764153900000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 86929.0,
+   "loss_prob": 68.0,
+   "decision": "REJECT",
+   "reason": "4H EMA50 및 15분 EMA 배열이 모두 하방 역배열 상태에서 롱 포지션을 진입하므로 상위 추세에 역행하며, 1R 이내(1.03 ATR)에 매물대 저항이 위치해 있어 목표 달성 전 손절 확률이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1764327600000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 91322.0,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H 추세와 15분 EMA 배열이 혼조세이나, 1R(4 ATR) 이내에 직접적인 주요 장애물이 없고 거래량이 동반된 하락 반전 봉 문맥을 형성하여 허용 범위 내에 있습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1764399600000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 90524.0,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "15분 EMA 배열이 하방 순응하며 위치가 96봉 하위 12.5%로 숏에 유리하나 1R 이내 단기 유동성(0.14 ATR) 장애물이 있어 리스크 소폭 반영.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1764497700000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 91345.2,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "상위 추세와 15분 EMA 정배열에 순응하며 1R 이내 직접적인 장애물이 없고 4H EMA50 상단에 위치하여 패스함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1764674100000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 87391.4,
+   "loss_prob": 62.0,
+   "decision": "REJECT",
+   "reason": "4H EMA50 하방 역추세 환경(-1.83%) 속에서 96봉 기준 극단적 고점(현재위치 94.8%) 위치와 1.58 ATR 전방의 매물대 저항 장애물 존재로 인해 목표 도달 전 손절 확률이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1764773100000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 92316.6,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "1R(4 ATR) 내외에 매물대와 유동성 장애물이 있으나 3R 목표를 향한 하방 압력과 15분 EMA 배열 정합성이 유지됨.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1765378800000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 92062.6,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H EMA50 상방 정렬(+1.29%)로 상위 추세에 순응하며 48봉 범위의 하위 30% 위치에서 존 리테스트 후 반등하여 1R(4 ATR) 이내에 중대한 장애물이 없음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1765445400000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 90276.5,
+   "loss_prob": 35.0,
+   "decision": "PASS",
+   "reason": "상위 추세와 15분 EMA 배열이 숏 방향에 순응하며, 1R 이내 장애물이 존재하나 ATR 대비 정상적인 구조를 보여 목표 도달 가능성이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1765549800000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 92413.4,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H 및 15분 추세가 롱 방향으로 정배열 상태이며 EMA 근처에서 되돌림 반등하여 상위 장애물까지 1R(4 ATR) 내에 심각한 저항이 없어 패스합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1765614600000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 90377.7,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H 및 15분 추세가 하방으로 정렬되어 있고 1R(4 ATR) 이내의 가까운 장애물이 없어 목표 경로가 비교적 양호합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1765802700000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 89653.8,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "상위 4H EMA50 아래에 위치하여 숏 방향에 순응하며, 1R 이내에 유의미한 장애물이 없어 목표 경로가 비교적 깨끗함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1765867500000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 86456.2,
+   "loss_prob": 55.0,
+   "decision": "PASS",
+   "reason": "48봉 범위 상위 90.1%의 극단 위치로 추격 매도 위험(+10)이 있으나, 4H 추세 하락에 순응하며 1R 이내 장애물이 멀리 있어 기준점 50 내외를 유지함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1765976400000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 86864.0,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H 및 15분 추세 정배열이며 48/96봉 범위 중간 위치로 장애물 조건이 양호합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1766067300000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 88482.0,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "1R 이내에 강한 장애물이 없고, 15분 EMA 정배열 및 3R 목표를 향한 정상적인 4 ATR 손절 구조를 갖추고 있습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1766236500000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 87982.7,
+   "loss_prob": 62.0,
+   "decision": "REJECT",
+   "reason": "CCI20이 -291로 과매도 소진 상태이나, 신호봉 거래량이 20봉 평균의 5.99배로 급증하며 하방 압력이 강하고 1.52 ATR 거리에 매물대 저항이 위치함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1766842200000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 87433.0,
+   "loss_prob": 55.0,
+   "decision": "PASS",
+   "reason": "1R 안쪽 장애물(0.63 ATR)이 존재하나 3R 목표 대비 정상 범위이며, 4H EMA50 하향 역행이나 1R 이내에 강한 반대 매물대가 밀집하지 않아 기본 심사 기준을 충족함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1767013200000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 87290.0,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "48/96봉 범위 하위 15% 극단 구간(현재위치 14.6%)에서 숏 포지션을 추격 진입하는 형태이며, 1R(4 ATR) 이내에 매물대 장애물(거리 0.02 ATR)이 즉각 위치하여 목표 도달 전 반등 위험이 큽니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1767107700000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 88424.0,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "상위 추세와 15분 EMA 배열이 롱 포지션에 순응하며 1R 이내 장애물이 없어 기본 확률을 유지함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1767267900000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 87994.2,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R 이내(0.51 및 1.03 ATR)에 매물대와 BSL 장애물이 밀집해 있고 48봉 기준 현재위치 84.5%로 추격 롱 리스크가 있어 손절 가능성이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1767445200000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 89883.2,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "4H EMA50 상방 정배열 환경에서 1R(4 ATR) 이내에 매물대 저항(1.04 ATR)과 1.59 ATR 인근 장애물이 버티고 있어 목표 도달 전 손절 확률이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1767531600000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 91147.7,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H 및 15분 추세 정배열이며 1R 이내 장애물이 없고 ATR%가 정상 범위 내에 있어 성공 확률이 양호합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1767796200000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 91809.9,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H EMA50 상방 정배열에 하단 96봉 범위 18.9% 극단 위치로 반등 여력이 있으며, 1R 이내 장애물이 없어 목표(3R) 경로가 비교적 안정적입니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1767972600000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 91203.3,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "CCI 323 초과 및 볼린저 폭이 평균의 2배를 넘는 극단적 과열 소진 상태이며, 1R(4 ATR) 이내에 4개의 매물대 장애물이 버티고 있어 손절 위험이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1768488300000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 96017.1,
+   "loss_prob": 68.0,
+   "decision": "REJECT",
+   "reason": "CCI20 -287.8로 과도한 소진 상태이며, 1R 이내(0.33 ATR)에 매물대 저항이 버티고 있어 목표 달성 전 손절 확률이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1768730400000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 95108.7,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R(4 ATR) 이내에 다수의 지지 매물대(0.76 ATR 등)와 SSL 유동성이 밀집해 있어 숏 목표 도달 전 손절 위험이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1768923000000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 90503.3,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H 및 15분봉 EMA 역배열로 하락 추세에 순응하며, 1R 이내 장애물이 없고 ATR% 및 변동성 지표가 안정적임.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1769411700000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 87747.9,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "48봉 범위 상위 85.4% 극단 위치에서 숏 진입으로 소폭 불리하나, 1R 이내 장애물이 없고 4H 추세 및 단기 지표가 양호하여 기준점 50을 밑돎.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1769526000000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 87942.8,
+   "loss_prob": 62.0,
+   "decision": "REJECT",
+   "reason": "1R 이내(0.63 ATR)에 매물대 저항이 위치하며, 4H EMA50 및 15분 단기 추세가 하방 정렬인 상태에서 롱 진입으로 상방 장애물이 다수 존재함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1769852700000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 83074.2,
+   "loss_prob": 35.0,
+   "decision": "PASS",
+   "reason": "4H 및 15분봉 EMA 역배열 추세에 순응하며 1R 이내 주요 장애물이 없고 48봉 범위 내 위치가 안정적임.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1769940900000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 78975.0,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H 추세와 15분 EMA 배열이 숏 방향에 불리하지만, 1R 이내 장애물이 없고 목표까지 3.19 ATR 이상 여유가 있어 기본 점수 범위 내에 위치함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1770035400000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 77815.0,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "48봉 범위 상위 85.2%의 극단적 위치이나 1R 이내 장애물(1.0 ATR) 외에 3~12 ATR 목표 경로가 비교적 양호하며, 4H EMA50 하방 추세에 순응하는 숏 포지션입니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1770291900000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 70283.5,
+   "loss_prob": 35.0,
+   "decision": "PASS",
+   "reason": "15분봉 및 4H 추세가 하방으로 일치하고, 96봉 하단 극단(6.3%)에서의 숏 진입이나 1R 이내 장애물이 유동성 레벨(SSL)이라 오히려 하방 돌파 지지 요인이 됨.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1770384600000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 67187.1,
+   "loss_prob": 60.0,
+   "decision": "REJECT",
+   "reason": "48봉 범위 상위 92.7%의 극단적인 추격 롱 위치이며, 4H EMA50 하락 추세와 역방향으로 1R 내 장애물은 없으나 상위 레벨 저항 진입에 따른 손절 위험이 큽니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1770978600000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 66992.1,
+   "loss_prob": 55.0,
+   "decision": "PASS",
+   "reason": "1R 이내(0.77 ATR)에 매물대 저항이 존재하나, 48봉 기준 상위 92.4%의 위치와 4H EMA50 역배열(-3.98%)로 인한 추격 리스크를 감안해도 59 이하이므로 PASS입니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1771157700000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 70335.1,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H 및 15분 추세가 정배열 상태로 상위 추세에 순응하며, 1R 이내에 강한 장애물이 없고 거래량이 동반된 반등 양봉이 확인되어 통과합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1771403400000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 68130.2,
+   "loss_prob": 55.0,
+   "decision": "PASS",
+   "reason": "48/96봉 범위 상위 81~83.8%의 극단적 위치로 숏 추격 리스크(+10)가 있으나, 1R 이내 장애물이 없고 가장 가까운 장애물이 4.43 ATR 거리에 있어 목표 경로가 양호하며 상위 4H EMA50 추세에 순응(-10)하여 기본 확률 범위 내에 머뭅니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1771509600000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 66013.1,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "4H EMA50과 15분 단기 이평선이 모두 하방 역배열을 이루어 롱 포지션과 역방향이며, 1R 이내에 매물대 장애물(1.3 ATR 거리)이 존재하여 손절 도달 확률이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1772025300000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 66149.1,
+   "loss_prob": 62.0,
+   "decision": "REJECT",
+   "reason": "1R 이내에 BSL(0.59 ATR)과 매물대 장애물이 근접해 있어 상방 저항이 강하고, 96봉 기준 현재위치가 96.4%로 극단적 추격 매수 구간에 해당합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1772118000000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 67347.1,
+   "loss_prob": 55.0,
+   "decision": "PASS",
+   "reason": "CCI 절대값 200 초과로 모멘텀 소진(+10) 및 96봉 하위 20.3% 위치(-5) 등 조건이 혼재되어 있으나, 1R 내 장애물이 가깝지 않고 전반적 문맥이 허용 범위 내에 있음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1772361000000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 66367.4,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "15분봉 및 4H EMA 정렬이 숏 방향에 순응하며 48봉 범위 하단(16.5%) 추격 위치가 아니므로 정상적인 범주입니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1772723700000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 71243.4,
+   "loss_prob": 68.0,
+   "decision": "REJECT",
+   "reason": "CCI 과매도(-233.3) 및 1R 이내(1.51 ATR) SSL 유동성 장애물 존재로 인해 반등 위험이 높아 손절 가능성이 큼",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1773231300000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 69397.6,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "1R 이내에 장애물이 없고 4H EMA50 상단에서 지지받는 구조로, 3R 목표 달성 가능성이 충분하여 PASS함",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1773567000000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 71709.9,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "96봉 기준 상위 87.3% 극단 위치이나 1R 이내 반대 매물대가 없고 4H EMA50과 15분 추세 정렬이 무난하여 기준치(50) 미만을 기록함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1773745200000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 73898.2,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H 추세가 롱 방향으로 순응하고 있으며 48봉 저점 부근(15.6%)의 유리한 위치이나, 1.51 ATR 거리에 매물대 장애물이 존재하여 기본값 수준의 확률을 유지함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1774001700000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 70292.6,
+   "loss_prob": 50.0,
+   "decision": "PASS",
+   "reason": "상위 4H 추세 및 15분봉 EMA 배열이 하방으로 순응하며, 1R 이내에 강한 장애물이 없어 목표 달성 가능성이 유효합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1774275300000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 71303.1,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "96봉 기준 상위 89.6%의 극단적 고점 위치에서 역추세(SHORT)를 시도하나, 1R(4 ATR) 이내에 매물대 2개가 버티고 있어 목표 도달 전 손절 확률이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1774877400000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 67668.7,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R(4 ATR) 이내에 4개의 장애물(유동성 및 매물대)이 밀집해 있어 숏 목표 도달 전 손절 위험이 큽니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1775046600000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 68642.5,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "상위 추세(4H EMA50, 15분 EMA 정배열)가 롱 방향에 순응하며, 1R(4 ATR) 이내에 직접적인 장애물이 없고 2.57 ATR 거리에 위치하여 PASS 기준을 충족합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1775133000000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 66183.5,
+   "loss_prob": 75.0,
+   "decision": "REJECT",
+   "reason": "4H 및 15분 추세가 하락 배열인 반면 96봉 하단(8.2%) 극단에 위치하며, 1R 이내(1.25 ATR)에 저항 매물대가 버티고 있어 목표 도달 전 손절 확률이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1775560500000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 68344.6,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "96봉 하위 13.5%의 저점 부근에서 발생한 롱 포지션이나, 1R 이내 장애물(거리 0.69 ATR)이 존재하며 15분 EMA 배열이 역배열 상태여서 약간의 위험이 있으나 기본 점수 범위 내에 머묾.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1775745000000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 70860.1,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R(4.0 ATR) 이내에 0.87 ATR 거리의 매물대 저항 장애물이 위치하며, 단기 EMA 역배열 및 하락 모멘텀이 강해 목표 달성 전 손절 확률이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1775982600000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 71692.4,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R(4 ATR) 이내에 4개의 장애물(매물대 및 유동성)이 밀집해 있어 하방 경로가 막혀 있고, 상위 4H 추세와 반대 방향 진입입니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1776179700000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 74748.4,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "상위 4H 추세와 15분 EMA 배열이 롱 방향에 순응하며 1R 이내 장애물이 없어 목표 경로가 깨끗함. 현재 위치가 96봉 기준 71.8%로 극단적이지 않아 패스함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1776335400000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 74351.8,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "15분 EMA 배열이 숏에 순응하고 위치가 48봉 하위 8.8%로 유리하여 목표 도달 가능성이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1776756600000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 76153.5,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R 이내(0.31 ATR)에 유동성 및 매물대 저항이 근접해 있어 상방 돌파 실패 후 손절 위험이 큽니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1776783600000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 75732.6,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H EMA50 상방 순응과 39.3%의 낮은 위치로 롱 진입에 유리하나, 1.06 ATR 거리에 매물대 저항이 존재함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1778162400000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 80627.9,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H EMA50 상단에 위치하며 96봉 하위 23.6%의 눌림목 위치로 롱 포지션에 유리하나 1R 이내 단기 매물대 장애물이 존재함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1778243400000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 80179.5,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R(4 ATR) 이내에 3개의 매물대 장애물이 존재하며, 특히 0.05 ATR 거리의 강한 저항/매물대가 숏 진입 직후 상방 압력을 가중해 손절 확률을 높입니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1778411700000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 80770.0,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "1R 이내에 소규모 매물대(1.08 ATR)가 있으나 3~8 ATR 범위 내 치명적인 장애물이 없고 ATR%(0.113)가 낮으나 상위 4H 추세와 정배열 상태로 기준치 59 이하를 유지함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1778493600000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 80990.9,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "1R 이내에 0.14 ATR 거리의 매물대 저항이 있으나 3~8 ATR 범위 외에 위치하며, 4H EMA50 상방 정배열 속에서도 숏 포지션 진입을 위한 구조적 요건을 만족하여 PASS함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1778596200000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 80751.1,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H EMA50 상방 정렬로 추세에 순응하며 96봉 기준 하단 영역에 위치하여 반등 유리하나, 1R(4 ATR) 이내에 매물대 장애물이 존재함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1778666400000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 81070.0,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "96봉 범위 상위 85.8%의 극단적 위치에서 숏을 시도하나, 1R(4 ATR) 이내에 4개의 매물대 및 유동성 장애물이 밀집하여 목표 도달 전 손절 확률이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1778850900000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 79976.0,
+   "loss_prob": 55.0,
+   "decision": "PASS",
+   "reason": "4H 및 15분 추세가 숏 방향에 순응하고 1R 이내 장애물이 없으나, CCI 소진(-272)과 96봉 하위 18.4% 위치로 인한 추격 리스크가 일부 존재함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1779017400000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 78373.9,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "1R 이내 장애물이 없고 15분 EMA 배열이 정배열이나, 4H EMA50 역배열 및 런던 세션 초반으로 리스크가 일부 존재함",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1779091200000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 77012.2,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R 이내(0.46 ATR 거리)에 매물대 장애물이 위치하며, 하위 유동성(1.63 ATR)까지의 거리가 가까워 목표 달성 전 반등 위험이 큽니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1779616800000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 76898.1,
+   "loss_prob": 55.0,
+   "decision": "PASS",
+   "reason": "ATR%가 0.139로 낮아 시간손절 위험(+10)이 있으나, 상위 4H 추세 정배열 및 48봉 범위 상단 위치(81.8%)로 숏 진입 조건에 부합합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1779704100000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 77495.6,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "96봉 범위 상위 89.9% 극단에서의 추격 숏 진입이며, 1R 이내에 다수의 매물대 장애물(0.08 ATR 등)이 버티고 있어 목표 도달 전 손절 확률이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1779976800000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 73290.9,
+   "loss_prob": 55.0,
+   "decision": "PASS",
+   "reason": "1R 이내 1.24 ATR 거리에 유동성 장애물이 있으나, 48봉 범위 하단(41%) 부근의 반등 자리이며 거래량 급증 후 롱 진입 조건에 부합하여 허용 범위 내임.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1780837200000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 61749.2,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H 및 15분 추세가 숏 방향에 순응하고 있으며 1R 이내에 강한 장애물이 없어 목표 달성 가능성이 양호합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1780907400000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 63133.5,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "4H EMA50 하방(-3.45%) 역추세 환경이며, 1R(4 ATR) 이내에 2.44 ATR 거리의 매물대 저항이 위치하여 상방 경로가 막혀 있습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1781018100000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 61281.2,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "96봉 기준 최하단(5.4%) 영역에서 숏 진입으로 위치적 추격 리스크가 존재하며, 볼린저 폭이 10봉 평균의 1.77배로 소진 국면에 진입하여 반등 가능성이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1781160300000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 62728.8,
+   "loss_prob": 62.0,
+   "decision": "REJECT",
+   "reason": "48봉 범위 상위 87.2%의 극단적 위치에서 숏 진입을 시도하나 1R(4 ATR) 이내에 4개의 매물대 장애물이 버티고 있어 목표 도달 전 손절 확률이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1781254800000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 63532.4,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R(4 ATR) 이내에 4개의 매물대 및 유동성 장애물이 밀집해 있어 목표 달성 전 손절 확률이 높습니다(1R 이내 장애물 +20점 적용).",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1781622000000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 65835.8,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "15분 EMA 배열이 역배열이나 상위 4H EMA50(64638.75) 상단에 위치하며 1R 내 치명적 장애물이 없어 3R 목표 달성 가능성이 있습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1781873100000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 62800.1,
+   "loss_prob": 55.0,
+   "decision": "PASS",
+   "reason": "1R 이내(0.51 ATR)에 유동성 장애물이 있으나 3~8 ATR 거리의 장애물은 정상 범위이며, 4H 추세 역행(-2.35%) 외에 심각한 경고 조건이 없어 기준선 내에 머뭅니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1782651600000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 60101.6,
+   "loss_prob": 62.0,
+   "decision": "REJECT",
+   "reason": "4H EMA50 하향 추세 역방향이며, 1R(4 ATR) 이내에 3개의 저항 장애물이 위치하여 목표 달성 전 손절 확률이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1782734400000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 60648.2,
+   "loss_prob": 68.0,
+   "decision": "REJECT",
+   "reason": "1R 이내에 매물대 장애물(0.94 ATR)이 위치하고 있으며, 48봉 기준 상위 극단(93.8%) 추격 롱 진입과 CCI 200 초과 및 거래량 급증에 따른 소진 위험이 겹칩니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1782740700000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 59561.4,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "4H EMA50 및 15분 단기 이평선 배열이 롱 포지션과 역방향이며, 1.54 ATR 거리에 매물대 장애물이 존재하여 목표 달성 전 손절 확률이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1783078200000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 61866.0,
+   "loss_prob": 55.0,
+   "decision": "PASS",
+   "reason": "1R 이내에 0.7 ATR 거리의 매물대 장애물이 있으나, 상위 4H 추세와 정배열 흐름 속에서 숏 진입의 위험이 통제 가능한 수준임.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1783245600000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 62660.1,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H EMA50 상단에 위치하여 상위 추세에 순응하며, 1R 이내 매물대가 존재하나 3R 목표를 향한 4.0 ATR의 손절폭이 충분한 완충 역할을 하여 기준치 59 이하를 충족함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1783418400000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 63334.8,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "1R 이내에 강한 장애물이 없고 4H 추세에 순응하며 96봉 중간 위치(59.8%)로 양호합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1783586700000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 62861.8,
+   "loss_prob": 62.0,
+   "decision": "REJECT",
+   "reason": "15분봉 및 4H EMA 배열이 상방을 가리키는 상승 추세 속에서 숏 포지션을 시도하며, 1R 이내에 매물대 장애물(0.53 ATR 거리)이 존재하여 목표 도달 전 손절 확률이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1783783800000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 64072.9,
+   "loss_prob": 55.0,
+   "decision": "PASS",
+   "reason": "1R(4 ATR) 이내에 유동성 및 매물대 장애물이 있으나 3~8 ATR 범위 밖이며 4H EMA50 상승 추세에 순응하여 PASS 기준을 충족합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1783858500000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 64032.7,
+   "loss_prob": 55.0,
+   "decision": "PASS",
+   "reason": "1.46 ATR 거리의 1R 이내 매물대가 존재하여 소폭의 장애물이 있으나, 4H 추세와 정배열 상태이며 과도한 소진이나 극단적 위치가 없어 PASS 기준을 충족합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1783947600000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 62493.8,
+   "loss_prob": 70.0,
+   "decision": "REJECT",
+   "reason": "1R 이내(0.25 ATR)에 SSL 유동성 장애물이 위치하여 목표 도달 전 반등 가능성이 높고, 96봉 하위 1.9% 극단 구간에서의 추격 숏으로 판단됨.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1784124900000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 65300.1,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H 및 15분봉 이평선 정배열로 상승 추세에 순응하며, 1R 이내 장애물이 없어 목표 경로가 깨끗함. 96봉 기준 상위 86% 위치로 약간의 추격 매수 부담은 있으나 전반적인 문맥 조건이 양호함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1784548800000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 64720.0,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R 이내(0.57 ATR)에 매물대 저항이 버티고 있으며, CCI가 199.4로 과열 구간이고 직전 봉들의 거래량이 급증하여 소진 위험이 큽니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1784727000000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 65860.5,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H 추세가 상방으로 순응하고, 1R(4 ATR) 이내에 중대한 장애물이 없어 목표(12 ATR)까지 경로가 확보되어 있습니다. 신호봉 거래량 급증(+5)과 단기 하락 후 반등 문맥을 고려해도 허용 가능한 수준입니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1784962800000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 63989.1,
+   "loss_prob": 62.0,
+   "decision": "REJECT",
+   "reason": "4H 및 15분봉 추세가 하방 정배열인 상태에서 96봉 하단(13.5%) 극단 위치에 역추세 롱 진입을 시도하며, 1R 이내(0.53 ATR)에 매물대 장애물이 존재해 목표 도달 전 손절 확률이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1785155400000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 65023.1,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H EMA50 및 15분 EMA 배열이 상승 우위이며 96봉 범위 중간 위치에서 거래량 급증 동반 반등하여 손절 확률이 낮음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1785252600000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 63831.7,
+   "loss_prob": 62.0,
+   "decision": "REJECT",
+   "reason": "4H EMA50 하향 추세 역방향이며 CCI 208.6 과열 및 48봉 기준 상위 91.1%의 추격 위치로 인해 단기 조정 위험이 큽니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1785573900000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 63090.2,
+   "loss_prob": 55.0,
+   "decision": "PASS",
+   "reason": "48봉 범위 상위 89.2% 극단 위치(+10)이나 4H 및 15분 추세가 하방에 순응하고 ATR%가 0.076으로 낮아 55점을 부여하여 PASS 처리함",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1785762900000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 62740.1,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H 및 15분 추세가 하방으로 정렬되어 있고 가장 가까운 1R 이내 장애물이 1.19 ATR 거리에 있어 숏 포지션 진입 여건이 양호함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1785767400000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 63747.9,
+   "loss_prob": 68.0,
+   "decision": "REJECT",
+   "reason": "1R 이내(0.1 ATR)에 BSL 유동성과 저항 매물대가 인접해 있어 단기 돌파 실패 후 손절될 확률이 높으며, CCI 255.3 및 볼린저 밴드 폭 2.12배 초과로 과열 소진 상태입니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1786697100000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 62932.3,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "4H 및 15분 주요 EMA 역배열 상태이며, 96봉 기준 하위 19.5%의 저점권에서 역추세 매수를 시도하여 상위 저항대 도달 전 손절 확률이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1787059800000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 64164.2,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H 및 15분 EMA 정배열로 상위 추세에 순응하며 1R 이내 장애물이 없고 ATR%가 0.132로 낮으나 3R 목표를 향한 구조가 안정적임.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1787495400000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 76985.0,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R 이내(0.97 ATR)에 매물대 장애물이 버티고 있어 목표 도달 전 손절 위험이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1787567400000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 77697.2,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R(4 ATR) 이내에 4개의 매물대 장애물이 버티고 있어 하방 경로가 막혀있고, 4H 및 15분 추세가 숏 방향과 역행하며 48봉 범위 상단(78.1%)에서의 추격 매도 리스크가 존재합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1787666400000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 78964.9,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "1R 이내에 강한 장애물이 없고 4H 추세에 순응하며 96봉 하위 27.8% 위치에서 반등을 시도하여 손절 위험이 낮습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1788165900000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 78442.9,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H 및 15분 추세가 롱 방향에 정렬되어 있고 가장 가까운 장애물이 2.08 ATR 떨어져 있어 1R 내 위험 요소가 없음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1788269400000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 77884.1,
+   "loss_prob": 55.0,
+   "decision": "PASS",
+   "reason": "1R(4.0 ATR) 내에 강력한 반대 매물대가 없고 4H EMA50 상단에 위치하여 롱 포지션 순응 조건 충족.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1788345900000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 76652.4,
+   "loss_prob": 62.0,
+   "decision": "REJECT",
+   "reason": "상위 4H 및 15분 EMA 배열이 모두 하방 역방향이며, 15분 EMA20/50 역배열 및 하락 추세 속에서 거래량 급증(3.48배)을 동반한 역추세 롱 진입으로 손절 위험이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1788525000000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 79655.0,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "CCI가 -322.9로 과매도 소진 상태이고 볼린저 밴드 폭이 10봉 평균의 1.94배로 급확대되었으며, 최근 거래량이 평균의 21.9배 폭증한 직후여서 추격 숏에 따른 반등 위험이 큽니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1789569900000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 75663.4,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H 및 15분 추세가 하방으로 정렬되어 있고 1R(4 ATR) 이내에 중대한 역방향 매물대가 없어 숏 포지션 진입 여건이 양호함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1789653600000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 76934.4,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R(4 ATR) 이내에 3개의 저항 매물대(가장 가까운 거리 0.26 ATR)가 밀집해 있어 목표 도달 전 손절 확률이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1789909200000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 80528.9,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "1R 이내에 장애물이 없고 3R 목표 경로가 열려 있으며, 위치도 48봉 범위의 39.8%로 적절하여 59 이하의 기준을 충족합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1790154900000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 85862.0,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "15분봉 및 EMA 역배열 정방향 숏 포지션이며, 1R 이내 장애물이 없어 3R 목표 달성 가능성이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1790332200000,
+   "side": "LONG",
+   "kind": "M1",
+   "entry": 84732.1,
+   "loss_prob": 62.0,
+   "decision": "REJECT",
+   "reason": "1R 이내(0.54 ATR, 0.93 ATR)에 유동성 장애물이 2개 위치하며 48봉 기준 상위 89.8%의 극단적 위치로 추격 매수 위험이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1790347500000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 83988.4,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R 안쪽에 0.38 ATR 거리의 매물대 장애물이 위치하고 있으며 단기 이평선 역배열로 인해 목표 달성 전 손절 확률이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1791459900000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 82515.2,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "15분봉 및 4H 추세가 하락 순응 배열이며, 1R(4 ATR) 내부에 중대한 장애물이 없어 목표(12 ATR)까지 경로가 양호함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1791548100000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 83076.5,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R 이내에 3개의 매물대 장애물이 버티고 있으며 96봉 기준 상위 86.4%의 극단적 위치에서 숏 진입하여 목표 도달 전 손절 위험이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1791798300000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 83525.7,
+   "loss_prob": 55.0,
+   "decision": "PASS",
+   "reason": "15분봉 EMA 배열이 역배열이나 4H EMA50 부근 지지를 받고 있으며, 48봉 하위 23.3% 위치로 과매도 존 리테스트 성격이 있어 55%의 손절 확률로 PASS 처리함.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1791809100000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 82737.7,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "CCI20(-241.1) 과매도 소진 신호와 1R 이내(0.09 ATR) 지지 매물대 존재로 인해 반등 및 손절 위험이 큼.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1791894600000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 83188.1,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "1R 이내에 소규모 매물대 장애물이 있으나 4H 및 15분 EMA 배열이 숏 방향에 순응하며 48봉 범위의 중심 부근에 위치하여 정상적인 리테스트 국면임.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1792071000000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 80691.5,
+   "loss_prob": 75.0,
+   "decision": "REJECT",
+   "reason": "1R(4 ATR) 이내에 매물대 등 4개의 장애물이 버티고 있으며, 4H 및 15분봉 주요 이평선 배열이 하방 역순배열로 상위 추세에 역행합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1792674900000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 81809.1,
+   "loss_prob": 62.0,
+   "decision": "REJECT",
+   "reason": "상위 추세(4H EMA50, 15분 EMA 배열)가 하방 우위이며, 96봉 기준 하위 8.1% 위치로 극단 구간 역추세 롱 진입이라 손실 확률이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1792764000000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 81637.5,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "1R 이내에 매물대 장애물이 존재하며(+10), 4H 상위 추세와 반대되는 숏 포지션(+15)으로 인해 목표 도달 전 손절 확률이 높습니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1793620800000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 78012.9,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "4H EMA50 및 15분 단기 이평선(EMA20/50) 하락 배열로 상위 추세가 롱 포지션과 역방향이며, 1.14 ATR 거리(1R 이내)에 저항 매물대가 위치하여 목표 도달 전 손절 확률이 높음.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1793871900000,
+   "side": "LONG",
+   "kind": "DS",
+   "entry": 80426.0,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "4H 및 15분 추세가 정배열 상태로 순응하며, 48봉 범위 내 하위 32.6% 위치로 추격 매수 위험이 낮아 PASS입니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1793892600000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 76384.9,
+   "loss_prob": 65.0,
+   "decision": "REJECT",
+   "reason": "CCI20(-223.6) 및 RSI(8.0) 과매도 소진 신호와 1.48 ATR 거리의 하단 유동성(SSL) 장애물 존재로 인해 반등 및 손절 위험이 큼.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1794564900000,
+   "side": "SHORT",
+   "kind": "DS",
+   "entry": 69248.5,
+   "loss_prob": 45.0,
+   "decision": "PASS",
+   "reason": "1R 이내 장애물이 없고 4H 추세와 15분 EMA 배열이 숏 방향에 순응하며, 96봉 기준 중간 영역에 위치하여 정상적인 거래 구조를 가짐.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1794833100000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 64141.8,
+   "loss_prob": 42.0,
+   "decision": "PASS",
+   "reason": "15분봉 및 4H EMA 배열이 하방 정렬로 숏 방향에 순응하며, 1R(4.0 ATR) 이내에 중대한 역방향 장애물이 없어 목표 경로가 비교적 양호합니다.",
+   "error": null,
+   "cached": true
+  },
+  {
+   "time": 1795004100000,
+   "side": "SHORT",
+   "kind": "M1",
+   "entry": 64212.2,
+   "loss_prob": 70.0,
+   "decision": "REJECT",
+   "reason": "1R 이내(0.67 ATR)에 SSL 유동성이 위치하여 목표 도달 전 반등 가능성이 높고, 48봉 범위 하단(16.3%)에서의 추격 숏 진입으로 리스크가 큼.",
+   "error": null,
+   "cached": true
+  }
+ ],
+ "comparison_30m_asia": {
+  "source": "data/ai_filter_candidate1_2026-11-19.json (30분 M1 · 아시아 · 3ATR · 4R)",
+  "baseline": {
+   "all": {
+    "trades": 143,
+    "win": 37.1,
+    "pf": 1.29,
+    "net_pct": 31.76,
+    "avg_r": 0.21,
+    "mdd": 12.21,
+    "targets": 18,
+    "stops": 81,
+    "times": 44,
+    "boot": {
+     "mean": 0.209,
+     "lo": -0.093,
+     "hi": 0.492,
+     "p_positive": 0.91
+    }
+   },
+   "is": {
+    "trades": 82,
+    "win": 36.6,
+    "pf": 1.27,
+    "net_pct": 16.32,
+    "avg_r": 0.2,
+    "mdd": 7.9,
+    "targets": 9,
+    "stops": 47,
+    "times": 26,
+    "boot": {
+     "mean": 0.2,
+     "lo": -0.171,
+     "hi": 0.573,
+     "p_positive": 0.85
+    }
+   },
+   "os": {
+    "trades": 61,
+    "win": 37.7,
+    "pf": 1.31,
+    "net_pct": 15.44,
+    "avg_r": 0.22,
+    "mdd": 7.78,
+    "targets": 9,
+    "stops": 34,
+    "times": 18,
+    "boot": {
+     "mean": 0.221,
+     "lo": -0.233,
+     "hi": 0.706,
+     "p_positive": 0.821
+    }
+   }
+  },
+  "filtered": {
+   "all": {
+    "trades": 88,
+    "win": 43.2,
+    "pf": 1.8,
+    "net_pct": 49.81,
+    "avg_r": 0.48,
+    "mdd": 5.25,
+    "targets": 14,
+    "stops": 43,
+    "times": 31,
+    "boot": {
+     "mean": 0.478,
+     "lo": 0.077,
+     "hi": 0.886,
+     "p_positive": 0.994
+    }
+   },
+   "is": {
+    "trades": 50,
+    "win": 40.0,
+    "pf": 1.61,
+    "net_pct": 20.33,
+    "avg_r": 0.39,
+    "mdd": 5.25,
+    "targets": 7,
+    "stops": 25,
+    "times": 18,
+    "boot": {
+     "mean": 0.388,
+     "lo": -0.129,
+     "hi": 0.92,
+     "p_positive": 0.927
+    }
+   },
+   "os": {
+    "trades": 38,
+    "win": 47.4,
+    "pf": 2.02,
+    "net_pct": 29.49,
+    "avg_r": 0.6,
+    "mdd": 3.55,
+    "targets": 7,
+    "stops": 18,
+    "times": 13,
+    "boot": {
+     "mean": 0.597,
+     "lo": -0.037,
+     "hi": 1.207,
+     "p_positive": 0.969
+    }
+   }
+  },
+  "hit": {
+   "worst_decile": {
+    "n": 14,
+    "cut_r": -1.157,
+    "reviewed": 14,
+    "rejected": 7,
+    "reject_pct": 50.0
+   },
+   "four_r_winners": {
+    "n": 18,
+    "reviewed": 18,
+    "rejected": 4,
+    "reject_pct": 22.2
+   },
+   "all_trades": {
+    "n": 143,
+    "reviewed": 143,
+    "rejected": 57,
+    "reject_pct": 39.9
+   },
+   "losing_trades": {
+    "n": 90,
+    "reviewed": 90,
+    "rejected": 41,
+    "reject_pct": 45.6
+   },
+   "winning_trades": {
+    "n": 53,
+    "reviewed": 53,
+    "rejected": 16,
+    "reject_pct": 30.2
+   }
+  },
+  "random_control": {
+   "all": {
+    "kept_n": 88,
+    "observed_avg_r": 0.48,
+    "random_median": 0.216,
+    "random_p95": 0.412,
+    "p_value": 0.016
+   },
+   "is": {
+    "kept_n": 50,
+    "observed_avg_r": 0.39,
+    "random_median": 0.207,
+    "random_p95": 0.482,
+    "p_value": 0.132
+   },
+   "os": {
+    "kept_n": 38,
+    "observed_avg_r": 0.6,
+    "random_median": 0.215,
+    "random_p95": 0.517,
+    "p_value": 0.018
+   }
+  },
+  "sweep_os": [
+   {
+    "threshold": 45,
+    "kept": 4,
+    "os_trades": 4,
+    "os_pf": 0.52,
+    "os_net_pct": -1.65
+   },
+   {
+    "threshold": 50,
+    "kept": 70,
+    "os_trades": 28,
+    "os_pf": 2.02,
+    "os_net_pct": 22.94
+   },
+   {
+    "threshold": 55,
+    "kept": 72,
+    "os_trades": 30,
+    "os_pf": 2.17,
+    "os_net_pct": 26.59
+   },
+   {
+    "threshold": 60,
+    "kept": 92,
+    "os_trades": 38,
+    "os_pf": 2.02,
+    "os_net_pct": 29.49
+   },
+   {
+    "threshold": 65,
+    "kept": 104,
+    "os_trades": 38,
+    "os_pf": 2.02,
+    "os_net_pct": 26.4
+   },
+   {
+    "threshold": 70,
+    "kept": 144,
+    "os_trades": 57,
+    "os_pf": 1.33,
+    "os_net_pct": 14.44
+   },
+   {
+    "threshold": 80,
+    "kept": 152,
+    "os_trades": 61,
+    "os_pf": 1.31,
+    "os_net_pct": 15.44
+   }
+  ]
+ },
+ "statistics": {
+  "permutation_loss_prob_winners_vs_losers": {
+   "mean_winners": 57.06,
+   "mean_losers": 54.75,
+   "diff": 2.31,
+   "p_one_sided_winners_higher": 0.073,
+   "draws": 20000,
+   "read": "필터 점수(loss_prob)가 승자에게 오히려 더 높게 나온 방향. p=0.073으로 반대 방향 증거는 약하지만, 적어도 \"패자를 더 높게 본다\"는 근거는 전혀 없음."
+  },
+  "spearman_loss_prob_vs_R": 0.09,
+  "notes": [
+   "표본 167건은 부트스트랩 95% 구간이 넓다(기준 평균R [0.073, 0.655]). 필터 후 [−0.196, 0.620]으로 0을 포함.",
+   "무작위 대조군(같은 건수 유지)보다 필터가 못하다: 전체 p=0.87 · 인샘플 p=0.747 · 아웃샘플 p=0.836.",
+   "프롬프트 루브릭은 30분 BTC에서 정한 것을 그대로 씀 — 15분봉용으로 설계된 필터가 아니다. 따라서 결론은 \"필터가 무용\"이 아니라 \"이 루브릭을 15분 런던 4ATR·3R에 그대로 쓰면 안 된다\"가 정확하다."
+  ]
+ },
+ "reproduce": {
+  "command": "python3 -m backend.ai_filter --json data/btc_15m_45000.json --native --tradable --preset none --tf-label 15분봉 --prompt-version \"ctx-v2|BTCUSDT|15m|london4atr3r\" --base-p '{\"stop_mode\":\"atr\",\"stop_atr\":4.0}' --base-c '{\"allow_kinds\":[\"DS\",\"M1\"],\"target_mode\":\"r\",\"target_r\":3.0,\"session_filter\":\"london\"}' --json-out out/ai_filter_15m_london4atr3r.json",
+  "cache": "data/ai_cache.json (판본 ctx-v2|BTCUSDT|15m|london4atr3r · 167건 전부 캐시됨, 재실행 시 API 호출 0)",
+  "baseline_reproduced": "11-19 격자 1위와 동일: 167건 · 승률 37.1% · PF 1.47 · 순손익 +77.89% · MDD 13.05% · 평균R 0.360"
+ },
+ "conclusion": {
+  "verdict_15m_ai_filter": "채택하지 않음 — 이 루브릭 그대로는 15분봉에서 성과를 깎는다",
+  "verdict_15m_unfiltered": "실전 자금 투입 근거로도 부족 — 레이더/참고용",
+  "reasons": [
+   "필터 전후 전 구간 악화: 체결 167→87건, 승률 37.1→33.3%, PF 1.47→1.25, 순손익 +77.89→+18.28%, 평균R 0.360→0.210. MDD만 13.05→12.03%로 소폭 개선.",
+   "아웃샘플 악화: 61건 PF 1.15·+11.37% → 30건 PF 0.90·−3.00%, 평균R 0.130→−0.070.",
+   "무작위 대조군보다 못함: 아웃샘플 실제 평균R −0.070 vs 무작위 중앙 +0.087, p=0.836(전체 p=0.87).",
+   "승자를 더 많이 자름: 목표(3R) 도달 62건 중 33건(53.2%) 거부, 손실 105건 중 47건(44.8%) 거부. 거부된 80건의 평균R이 +0.531로 통과 87건(+0.211)보다 높다(방향이 반대).",
+   "판별력 없음/역방향: 승자 평균 loss_prob 57.1 > 패자 54.8, Spearman(loss_prob, R)=+0.09.",
+   "문턱 어디에서도 아웃샘플이 기준(PF 1.15)을 넘지 못함 — 최고가 문턱 70의 PF 1.05(거부 5건, 사실상 미적용).",
+   "기간 안정성 없음: 2025 PF 1.46→0.84, 2026 1.47→1.43. 분기별로 2026Q1만 개선(2.78→4.60), 나머지 4개 분기 악화 → 우연 패턴.",
+   "15분 후보 자체가 1,296칸 격자 1위로 고른 것(선택 편향): 같은 규칙이 5분 PF 0.69·30분 0.87·ETH 15분 0.89로 재현 실패, 아웃샘플 부트스트랩 P=0.667. 필터 없이도 아웃샘플 PF 1.15·평균R 부트 95% [−0.330, 0.586]로 0 포함."
+  ],
+  "why_30m_differs": "같은 모델·같은 루브릭에서 30분 M1 아시아는 143→88건 PF 1.29→1.80, 아웃샘플 PF 1.31→2.02, 무작위 p=0.016/0.018, 4R 승자 거부 22.2% vs 손실 거부 45.6%로 \"선별\"이 실제로 작동했다. 15분에서는 같은 점수가 역방향으로 작동 — 루브릭의 감점 항(과열·추격·죽은 변동성)이 15분 런던 4ATR 넓은 손절·3R 목표에선 계속 가는 자리를 깎는 쪽으로 작동한 것으로 보이나, 이는 추정이며 별도 검증되지 않았다.",
+  "next_options": [
+   "A. 현행 유지: 30분 M1 아시아 + AI 필터(모의 루프) 그대로 — 지금 검증 중인 유일한 플러스 조합.",
+   "B. 15분을 살리려면 루브릭을 15분용으로 다시 써서(문턱·감점 항 재설계) 재검증 — 새 프롬프트 판본이므로 캐시를 새로 쌓아야 함(약 167콜).",
+   "C. 15분 필터는 접고, 무필터 15분은 신호 후보 탐색용(레이더)으로만 사용."
+  ]
+ }
+}
