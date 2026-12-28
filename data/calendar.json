@@ -1,11 +1,23 @@
 {
- "updatedAt": "2026-12-27T14:45:54+09:00",
+ "updatedAt": "2026-12-28T22:45:54+09:00",
  "source": "ForexFactory weekly calendar",
  "sourceUrl": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
  "timezone": "Asia/Seoul",
  "weekStart": "2026-12-27",
  "weekEnd": "2027-01-02",
  "events": [
+  {
+   "at": "2026-12-28T23:30:00+09:00",
+   "atMs": 1798468200000,
+   "date": "2026-12-28",
+   "time": "23:30",
+   "impact": "medium",
+   "impactStars": 2,
+   "title": "President Trump Speaks",
+   "titleEn": "President Trump Speaks",
+   "forecast": "",
+   "previous": ""
+  },
   {
    "at": "2026-12-31T04:00:00+09:00",
    "atMs": 1798657200000,
