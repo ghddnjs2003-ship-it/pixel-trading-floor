@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-28T22:45:54+09:00",
+ "updatedAt": "2027-01-02T12:45:53+09:00",
  "source": "ForexFactory weekly calendar",
  "sourceUrl": "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
  "timezone": "Asia/Seoul",
@@ -27,6 +27,18 @@
    "impactStars": 3,
    "title": "FOMC 의사록",
    "titleEn": "FOMC Meeting Minutes",
+   "forecast": "",
+   "previous": ""
+  },
+  {
+   "at": "2027-01-02T23:00:00+09:00",
+   "atMs": 1798898400000,
+   "date": "2027-01-02",
+   "time": "23:00",
+   "impact": "medium",
+   "impactStars": 2,
+   "title": "President Trump Speaks",
+   "titleEn": "President Trump Speaks",
    "forecast": "",
    "previous": ""
   }
